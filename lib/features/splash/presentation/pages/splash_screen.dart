@@ -1,6 +1,9 @@
 import 'dart:async';
-import 'package:oneid/core/constants/app_assets.dart';
+
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:oneid/app/router/route_names.dart';
+import 'package:oneid/core/constants/app_assets.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -31,14 +34,15 @@ class _SplashScreenState extends State<SplashScreen>
 
     _scaleAnimation = Tween<double>(
       begin: 0.85,
-      end: 1,
+      end: 1.0,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
 
     _controller.forward();
 
     Timer(const Duration(seconds: 2), () {
-      // TODO:
-      // Navigate to Onboarding
+      if (!mounted) return;
+
+      context.go(RouteNames.onboarding);
     });
   }
 
@@ -52,7 +56,7 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
 
-    final logoSize = (size.width * 0.30).clamp(110.0, 140.0);
+    final logoSize = (size.width * 0.55).clamp(180.0, 240.0);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -63,42 +67,40 @@ class _SplashScreenState extends State<SplashScreen>
             scale: _scaleAnimation,
             child: Center(
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: size.width * .08),
+                padding: EdgeInsets.symmetric(horizontal: size.width * 0.08),
                 child: Column(
                   children: [
                     const Spacer(),
 
                     Image.asset(
                       AppAssets.appIcon,
-                      width: 240,
-                      height: 240,
+                      width: logoSize,
+                      height: logoSize,
                       fit: BoxFit.contain,
                     ),
 
-                    SizedBox(height: size.height * .045),
-
-                    SizedBox(height: size.height * .025),
+                    SizedBox(height: size.height * 0.045),
 
                     Text(
                       "One Family.\nOne Identity.\nEverything Secure.",
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: size.width * .043,
-                        color: const Color(0xff6B7280),
-                        height: 1.8,
+                        fontSize: (size.width * 0.043).clamp(15.0, 18.0),
                         fontWeight: FontWeight.w500,
+                        height: 1.8,
+                        color: const Color(0xFF6B7280),
                       ),
                     ),
 
                     const Spacer(),
 
                     Padding(
-                      padding: EdgeInsets.only(bottom: size.height * .03),
+                      padding: EdgeInsets.only(bottom: size.height * 0.03),
                       child: Text(
                         "Version 0.1.0",
                         style: TextStyle(
                           color: Colors.grey.shade500,
-                          fontSize: size.width * .032,
+                          fontSize: (size.width * 0.032).clamp(11.0, 13.0),
                         ),
                       ),
                     ),

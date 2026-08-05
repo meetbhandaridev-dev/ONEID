@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:oneid/features/splash/presentation/pages/splash_screen.dart';
+import 'package:oneid/app/router/app_router.dart';
+import 'package:oneid/app/theme/app_theme.dart';
 
 class OneIDApp extends StatelessWidget {
   const OneIDApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'ONEID',
       debugShowCheckedModeBanner: false,
-
-      theme: ThemeData(useMaterial3: true),
-
-      home: const SplashScreen(),
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.system,
+      routerConfig: appRouter,
     );
   }
 }
