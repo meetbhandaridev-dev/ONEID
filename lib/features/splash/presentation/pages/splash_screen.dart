@@ -1,5 +1,5 @@
 import 'dart:async';
-
+import 'package:oneid/core/constants/app_assets.dart';
 import 'package:flutter/material.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -21,16 +21,16 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 900),
     );
 
     _fadeAnimation = CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeOut,
+      curve: Curves.easeOutCubic,
     );
 
     _scaleAnimation = Tween<double>(
-      begin: 0.92,
+      begin: 0.85,
       end: 1,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
 
@@ -52,7 +52,7 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
 
-    final logoSize = size.width * .30;
+    final logoSize = (size.width * 0.30).clamp(110.0, 140.0);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -68,37 +68,14 @@ class _SplashScreenState extends State<SplashScreen>
                   children: [
                     const Spacer(),
 
-                    Container(
-                      width: logoSize,
-                      height: logoSize,
-                      decoration: BoxDecoration(
-                        color: const Color(0xff2563EB),
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                      child: Center(
-                        child: Text(
-                          "1",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: logoSize * .42,
-                          ),
-                        ),
-                      ),
+                    Image.asset(
+                      AppAssets.appIcon,
+                      width: 240,
+                      height: 240,
+                      fit: BoxFit.contain,
                     ),
 
                     SizedBox(height: size.height * .045),
-
-                    Text(
-                      "ONEID",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: size.width * .085,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.3,
-                        color: const Color(0xff111827),
-                      ),
-                    ),
 
                     SizedBox(height: size.height * .025),
 
