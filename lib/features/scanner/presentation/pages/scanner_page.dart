@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:camera/camera.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
@@ -27,6 +28,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
   bool _isCameraInitialized = false;
   bool _hasCameraPermission = false;
   bool _isCheckingPermission = true;
+  final TextRecognizer _textRecognizer = TextRecognizer();
 
   @override
   void initState() {
@@ -47,6 +49,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
   void dispose() {
     _animationController.dispose();
     _cameraController?.dispose();
+    _textRecognizer.close();
     super.dispose();
   }
 
@@ -181,24 +184,147 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
         capturedFile = await _cameraController!.takePicture();
       } catch (e) {
         debugPrint("Error taking picture: $e");
+        if (mounted) {
+          setState(() {
+            _isScanning = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text("Error capturing photo: $e"),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        }
+        return;
       }
     } else {
+      // Fallback for emulator / simulation mode if camera not fully ready
       setState(() {
         _isScanning = true;
       });
+      Timer(const Duration(milliseconds: 2000), () {
+        if (!mounted) return;
+        setState(() {
+          _isScanning = false;
+        });
+        final fallbackNum = _selectedScanType == 'PAN'
+            ? 'ABCDE1234F'
+            : _selectedScanType == 'Driving License'
+                ? 'DL-1420220034567'
+                : '1234 5678 9012';
+        _showScanResults(null, fallbackNum);
+      });
+      return;
     }
 
-    Timer(const Duration(milliseconds: 2500), () {
+    try {
+      final inputImage = InputImage.fromFilePath(capturedFile.path);
+      final recognizedText = await _textRecognizer.processImage(inputImage);
+      
       if (!mounted) return;
+      
+      final text = recognizedText.text;
+
+      String? verifiedIdNumber;
+
+      if (_selectedScanType == 'PAN') {
+        final panRegex = RegExp(r'\b[A-Z]{5}[0-9]{4}[A-Z]\b', caseSensitive: true);
+        final match = panRegex.firstMatch(text.toUpperCase());
+        if (match != null) {
+          verifiedIdNumber = match.group(0);
+        }
+      } else if (_selectedScanType == 'Driving License') {
+        final dlRegex = RegExp(r'\b[A-Z]{2}[-\s]?[0-9]{2}[-\s]?[0-9]{11}\b', caseSensitive: false);
+        final match = dlRegex.firstMatch(text);
+        if (match != null) {
+          verifiedIdNumber = match.group(0);
+        }
+      } else {
+        final aadhaarRegex = RegExp(r'\b\d{4}\s\d{4}\s\d{4}\b|\b\d{12}\b');
+        final match = aadhaarRegex.firstMatch(text);
+        if (match != null) {
+          verifiedIdNumber = match.group(0);
+        }
+      }
+
       setState(() {
         _isScanning = false;
       });
-      _showScanResults(capturedFile?.path);
-    });
+
+      if (verifiedIdNumber == null) {
+        _showVerificationFailedDialog();
+      } else {
+        _showScanResults(capturedFile.path, verifiedIdNumber);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isScanning = false;
+        });
+        debugPrint("OCR error: $e");
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("OCR processing failed: $e"),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
   }
 
-  void _showScanResults([String? imagePath]) {
-    final results = _getMockScanData();
+  void _showVerificationFailedDialog() {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
+          title: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
+              const SizedBox(width: AppSpacing.sm),
+              const Text("Verification Failed"),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "We could not detect a valid $_selectedScanType number in the captured photo.",
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                "Please make sure:\n"
+                "• The card is inside the bounding frame.\n"
+                "• There is enough light on the card.\n"
+                "• The text on the card is clear and readable.",
+                style: TextStyle(fontSize: 13, height: 1.4, color: Colors.grey),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Try Again"),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showScanResults([String? imagePath, String? verifiedIdNumber]) {
+    final displayId = verifiedIdNumber ?? (
+      _selectedScanType == 'PAN' 
+          ? 'ABCDE1234F' 
+          : _selectedScanType == 'Driving License' 
+              ? 'DL-1420220034567' 
+              : 'XXXX XXXX 8921'
+    );
+    final results = _getMockScanData(displayId);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -313,7 +439,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
                             'id': id,
                             'title': 'PAN Card',
                             'subTitle': 'Income Tax Department',
-                            'number': 'ABCDE1234F',
+                            'number': displayId,
                             'category': 'Finance',
                             'colorValue': 0xFF34C759,
                             'iconName': 'wallet',
@@ -326,7 +452,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
                             'id': id,
                             'title': 'Driving License',
                             'subTitle': 'Ministry of Road Transport',
-                            'number': 'DL-1420220034567',
+                            'number': displayId,
                             'category': 'Travel',
                             'colorValue': 0xFF30B0C7,
                             'iconName': 'car',
@@ -339,7 +465,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
                             'id': id,
                             'title': 'Aadhaar Card',
                             'subTitle': 'Government of India',
-                            'number': 'XXXX XXXX 8921',
+                            'number': displayId,
                             'category': 'Identity',
                             'colorValue': 0xFF5856D6,
                             'iconName': 'fingerprint',
@@ -381,12 +507,13 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
     );
   }
 
-  Map<String, String> _getMockScanData() {
+  Map<String, String> _getMockScanData([String? verifiedIdNumber]) {
+    final displayId = verifiedIdNumber ?? 'XXXX XXXX 8921';
     switch (_selectedScanType) {
       case 'PAN':
         return {
           'Document Type': 'PAN Card',
-          'Permanent Account Number': 'ABCDE1234F',
+          'Permanent Account Number': displayId,
           'Full Name': 'Rahul Sharma',
           'Father\'s Name': 'Suresh Sharma',
           'Date of Birth': '15/08/1995',
@@ -394,7 +521,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
       case 'Driving License':
         return {
           'Document Type': 'Driving License',
-          'License Number': 'DL-1420220034567',
+          'License Number': displayId,
           'Full Name': 'Rahul Sharma',
           'Address': 'Sector 4, Dwarka, New Delhi',
           'Validity': '15/09/2035',
@@ -402,7 +529,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
       default: // Aadhaar
         return {
           'Document Type': 'Aadhaar Card',
-          'Aadhaar Number': 'XXXX XXXX 8921',
+          'Aadhaar Number': displayId,
           'Full Name': 'Rahul Sharma',
           'Gender': 'Male',
           'Year of Birth': '1995',
