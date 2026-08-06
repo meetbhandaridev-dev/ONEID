@@ -1,8 +1,11 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart' as fp;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
+
 
 class DocumentsPage extends ConsumerStatefulWidget {
   const DocumentsPage({super.key});
@@ -135,6 +138,56 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                   ],
                 ),
               ),
+              if (doc['localFilePath'] != null || doc['cloudFileUrl'] != null) ...[
+                const SizedBox(height: AppSpacing.lg),
+                const Text(
+                  "Attachment Preview",
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Center(
+                  child: Container(
+                    height: 150,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: isDark ? Colors.white24 : Colors.black12),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: doc['localFilePath'] != null && File(doc['localFilePath'] as String).existsSync()
+                          ? Image.file(
+                              File(doc['localFilePath'] as String),
+                              fit: BoxFit.cover,
+                            )
+                          : doc['cloudFileUrl'] != null
+                              ? (doc['cloudFileUrl'].toString().contains('.pdf') || doc['localFilePath'].toString().contains('.pdf')
+                                  ? const Center(
+                                      child: Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.picture_as_pdf_rounded, size: 48, color: AppColors.error),
+                                          SizedBox(height: AppSpacing.xs),
+                                          Text("Secure PDF Document", style: TextStyle(fontWeight: FontWeight.bold)),
+                                        ],
+                                      ),
+                                    )
+                                  : Image.network(
+                                      doc['cloudFileUrl'] as String,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stackTrace) => const Center(
+                                        child: Icon(Icons.broken_image_rounded, size: 48, color: Colors.grey),
+                                      ),
+                                      loadingBuilder: (context, child, loadingProgress) {
+                                        if (loadingProgress == null) return child;
+                                        return const Center(child: CircularProgressIndicator());
+                                      },
+                                    ))
+                              : const SizedBox(),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.xxl),
               // Metadata
               Text(
@@ -286,23 +339,7 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                     child: IconButton(
                       icon: const Icon(Icons.add_rounded, color: AppColors.primary, size: 28),
                       onPressed: () {
-                        // Quick Add simulated card logic that writes directly to Hive
-                        final docId = DateTime.now().millisecondsSinceEpoch.toString();
-                        ref.read(documentsProvider.notifier).addDocument({
-                          'id': docId,
-                          'title': 'New Scanned Card',
-                          'subTitle': 'Manual Upload',
-                          'number': 'XXXX-XXXX-1122',
-                          'category': 'Identity',
-                          'colorValue': 0xFF5856D6,
-                          'iconName': 'badge',
-                          'holder': 'Rahul Sharma',
-                          'expiry': 'N/A',
-                          'issueDate': 'Today',
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text("Simulated card added to Hive DB!")),
-                        );
+                        _showAddDocumentOptions(context);
                       },
                     ),
                   ),
@@ -419,6 +456,230 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  void _showAddDocumentOptions(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Container(
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface : Colors.white,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+            ),
+            padding: const EdgeInsets.all(AppSpacing.screen),
+            child: _AddDocumentForm(onSave: (title, category, filePath) {
+              final docId = DateTime.now().millisecondsSinceEpoch.toString();
+              final isPdf = filePath?.toLowerCase().endsWith('.pdf') ?? false;
+
+              final doc = {
+                'id': docId,
+                'title': title,
+                'subTitle': filePath != null ? filePath.split(Platform.isWindows ? '\\' : '/').last : 'Manual Entry',
+                'number': 'XXXX-XXXX-${docId.substring(docId.length - 4)}',
+                'category': category,
+                'colorValue': category == 'Finance'
+                    ? 0xFF34C759
+                    : category == 'Travel'
+                        ? 0xFF30B0C7
+                        : category == 'Identity'
+                            ? 0xFF5856D6
+                            : 0xFFFF9500,
+                'iconName': category == 'Finance'
+                    ? 'wallet'
+                    : category == 'Travel'
+                        ? 'car'
+                        : category == 'Identity'
+                            ? 'fingerprint'
+                            : 'badge',
+                'holder': 'Rahul Sharma',
+                'expiry': 'N/A',
+                'issueDate': 'Today',
+              };
+
+              ref.read(documentsProvider.notifier).addDocument(
+                doc,
+                localFilePath: filePath,
+                fileType: isPdf ? 'pdf' : 'image',
+              );
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text("$title saved to Vault successfully!"),
+                  backgroundColor: AppColors.success,
+                ),
+              );
+            }),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AddDocumentForm extends StatefulWidget {
+  final Function(String title, String category, String? filePath) onSave;
+
+  const _AddDocumentForm({required this.onSave});
+
+  @override
+  State<_AddDocumentForm> createState() => _AddDocumentFormState();
+}
+
+class _AddDocumentFormState extends State<_AddDocumentForm> {
+  final _formKey = GlobalKey<FormState>();
+  String _title = '';
+  String _selectedCategory = 'Identity';
+  String? _filePath;
+
+  final List<String> _categories = ['Identity', 'Finance', 'Travel', 'Education', 'Health'];
+
+  Future<void> _pickFile() async {
+    try {
+      final result = await fp.FilePicker.pickFiles(
+        type: fp.FileType.custom,
+        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+      );
+      if (result != null && result.files.single.path != null) {
+        final path = result.files.single.path!;
+        final file = File(path);
+        if (path.toLowerCase().endsWith('.pdf')) {
+          final size = file.lengthSync();
+          if (size > 3 * 1024 * 1024) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text("PDF exceeds 3MB size limit."),
+                  backgroundColor: AppColors.error,
+                ),
+              );
+            }
+            return;
+          }
+        }
+        setState(() {
+          _filePath = path;
+        });
+      }
+    } catch (e) {
+      debugPrint("File picking failed: $e");
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            "Add New Document",
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          TextFormField(
+            decoration: InputDecoration(
+              labelText: "Document Title",
+              hintText: "e.g., Aadhaar Card, Driving License",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            validator: (value) {
+              if (value == null || value.trim().isEmpty) {
+                return "Please enter a document title";
+              }
+              return null;
+            },
+            onSaved: (value) => _title = value ?? '',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          DropdownButtonFormField<String>(
+            initialValue: _selectedCategory,
+            decoration: InputDecoration(
+              labelText: "Category",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            items: _categories.map((cat) {
+              return DropdownMenuItem(
+                value: cat,
+                child: Text(cat),
+              );
+            }).toList(),
+            onChanged: (val) {
+              if (val != null) {
+                setState(() => _selectedCategory = val);
+              }
+            },
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _filePath == null
+                      ? "No file selected (Image or PDF <= 3MB)"
+                      : "Selected: ${_filePath!.split(Platform.isWindows ? '\\' : '/').last}",
+                  style: TextStyle(
+                    color: isDark ? Colors.white70 : AppColors.textSecondary,
+                    fontSize: 13,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              ElevatedButton.icon(
+                onPressed: _pickFile,
+                icon: const Icon(Icons.attach_file_rounded, size: 18),
+                label: const Text("Pick"),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                  foregroundColor: AppColors.primary,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          ElevatedButton(
+            onPressed: () {
+              if (_formKey.currentState?.validate() ?? false) {
+                _formKey.currentState?.save();
+                widget.onSave(_title, _selectedCategory, _filePath);
+                Navigator.pop(context);
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: const Text("Save to Vault"),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
       ),
     );
   }

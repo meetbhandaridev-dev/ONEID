@@ -476,7 +476,11 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
                         }
 
                         // Save to both Hive and Firestore
-                        ref.read(documentsProvider.notifier).addDocument(doc);
+                        ref.read(documentsProvider.notifier).addDocument(
+                          doc,
+                          localFilePath: imagePath,
+                          fileType: 'image',
+                        );
 
                         Navigator.pop(context);
                         ScaffoldMessenger.of(context).showSnackBar(

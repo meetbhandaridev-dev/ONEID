@@ -3,8 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:oneid/features/documents/data/datasources/document_local_datasource.dart';
+import 'package:oneid/features/documents/data/datasources/document_storage_service.dart';
 
 final documentLocalDataSourceProvider = Provider((ref) => DocumentLocalDataSource());
+final documentStorageServiceProvider = Provider((ref) => DocumentStorageService());
+
 
 class DocumentsNotifier extends Notifier<List<Map<String, dynamic>>> {
   late final DocumentLocalDataSource _dataSource;
@@ -46,24 +49,38 @@ class DocumentsNotifier extends Notifier<List<Map<String, dynamic>>> {
     }
   }
 
-  Future<void> addDocument(Map<String, dynamic> doc) async {
-    // Save locally
-    await _dataSource.saveDocument(doc);
+  Future<void> addDocument(Map<String, dynamic> doc, {String? localFilePath, String? fileType}) async {
+    final updatedDoc = Map<String, dynamic>.from(doc);
     
-    // Save to Firestore
+    // Save to Firestore and Firebase Storage
     try {
       final uid = ref.read(authProvider).user?.uid;
       if (uid != null) {
+        if (localFilePath != null) {
+          final storageService = ref.read(documentStorageServiceProvider);
+          final cloudUrl = await storageService.uploadFile(
+            filePath: localFilePath,
+            documentId: doc['id'].toString(),
+            fileType: fileType ?? 'image',
+            userId: uid,
+          );
+          updatedDoc['localFilePath'] = localFilePath;
+          updatedDoc['cloudFileUrl'] = cloudUrl;
+        }
+
         await FirebaseFirestore.instance
             .collection('users')
             .doc(uid)
             .collection('documents')
-            .doc(doc['id'].toString())
-            .set(doc);
+            .doc(updatedDoc['id'].toString())
+            .set(updatedDoc);
       }
     } catch (e) {
-      debugPrint("Failed to upload document to Firestore: $e");
+      debugPrint("Failed to upload document to Firestore/Storage: $e");
     }
+
+    // Save locally
+    await _dataSource.saveDocument(updatedDoc);
 
     await _loadDocuments();
   }
