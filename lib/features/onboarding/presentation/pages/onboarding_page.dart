@@ -7,6 +7,7 @@ import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/core/widgets/custom_button.dart';
 import 'package:oneid/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:oneid/features/onboarding/presentation/widgets/onboarding_slide.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class OnboardingPage extends ConsumerStatefulWidget {
   const OnboardingPage({super.key});
@@ -34,18 +35,32 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     ref.read(onboardingProvider.notifier).updatePage(index);
   }
 
-  void _onNext(int currentPage) {
+  void _onNext(int currentPage) async {
     if (currentPage < OnboardingNotifier.totalPages - 1) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
     } else {
-      context.go(RouteNames.login);
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('onboarding_completed', true);
+      } catch (e) {
+        debugPrint("Failed to save onboarding status: $e");
+      }
+      if (mounted) {
+        context.go(RouteNames.login);
+      }
     }
   }
 
-  void _onSkip() {
+  void _onSkip() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('onboarding_completed', true);
+    } catch (e) {
+      debugPrint("Failed to save onboarding status: $e");
+    }
     ref.read(onboardingProvider.notifier).skip();
     _pageController.animateToPage(
       OnboardingNotifier.totalPages - 1,

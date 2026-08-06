@@ -1,3 +1,6 @@
+import 'dart:math';
+import 'package:flutter/foundation.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +11,7 @@ class AuthState {
   final String? errorMessage;
   final bool codeSent;
   final bool isAuthenticated;
+  final String? generatedOtp;
 
   AuthState({
     this.user,
@@ -16,6 +20,7 @@ class AuthState {
     this.errorMessage,
     this.codeSent = false,
     this.isAuthenticated = false,
+    this.generatedOtp,
   });
 
   AuthState copyWith({
@@ -25,6 +30,7 @@ class AuthState {
     String? errorMessage,
     bool? codeSent,
     bool? isAuthenticated,
+    String? generatedOtp,
   }) {
     return AuthState(
       user: user ?? this.user,
@@ -33,16 +39,14 @@ class AuthState {
       errorMessage: errorMessage ?? this.errorMessage,
       codeSent: codeSent ?? this.codeSent,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
+      generatedOtp: generatedOtp ?? this.generatedOtp,
     );
   }
 }
 
 class AuthNotifier extends Notifier<AuthState> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-
-  // Set the dummy credentials for seamless testing/development bypass
-  static const String dummyPhoneNumber = "+919999999999";
-  static const String dummyOtpCode = "123456";
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   @override
   AuthState build() {
@@ -58,74 +62,76 @@ class AuthNotifier extends Notifier<AuthState> {
     );
   }
 
-  Future<void> sendOtp(String phoneNumber, {
+  Future<String?> sendOtp(String phoneNumber, {
     required Function(String code) onCodeAutoRetrieval,
     required Function(String error) onError,
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null, codeSent: false);
 
-    // Bypass Firebase completely if dummy test number is entered
-    if (phoneNumber == dummyPhoneNumber) {
-      await Future.delayed(const Duration(milliseconds: 800));
+    try {
+      // 1. Generate a random 6-digit OTP locally
+      final random = Random();
+      final otpCode = (100000 + random.nextInt(900000)).toString();
+
+      // 2. Save the locally generated OTP in state and mark code sent
       state = state.copyWith(
-        verificationId: "dummy_verification_id",
+        verificationId: phoneNumber,
+        generatedOtp: otpCode,
         isLoading: false,
         codeSent: true,
       );
-      return;
-    }
-
-    try {
-      await _auth.verifyPhoneNumber(
-        phoneNumber: phoneNumber,
-        verificationCompleted: (PhoneAuthCredential credential) async {
-          final userCredential = await _auth.signInWithCredential(credential);
-          state = state.copyWith(
-            user: userCredential.user,
-            isAuthenticated: true,
-            isLoading: false,
-          );
-        },
-        verificationFailed: (FirebaseAuthException e) {
-          state = state.copyWith(
-            isLoading: false,
-            errorMessage: e.message ?? "Verification failed.",
-          );
-          onError(e.message ?? "Verification failed.");
-        },
-        codeSent: (String verificationId, int? resendToken) {
-          state = state.copyWith(
-            verificationId: verificationId,
-            isLoading: false,
-            codeSent: true,
-          );
-        },
-        codeAutoRetrievalTimeout: (String verificationId) {
-          state = state.copyWith(verificationId: verificationId);
-        },
-        timeout: const Duration(seconds: 60),
-      );
+      return otpCode;
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
         errorMessage: e.toString(),
       );
       onError(e.toString());
+      return null;
     }
   }
 
   Future<bool> verifyOtp(String smsCode) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
 
-    // Check dummy verification bypass
-    if (state.verificationId == "dummy_verification_id") {
-      await Future.delayed(const Duration(milliseconds: 800));
-      if (smsCode == dummyOtpCode) {
-        state = state.copyWith(
-          isAuthenticated: true,
-          isLoading: false,
-        );
-        return true;
+    if (state.verificationId == null) {
+      state = state.copyWith(errorMessage: "No verification phone number found.");
+      return false;
+    }
+
+    try {
+      // Allow verification if entered code matches our locally generated code OR matches dummy sandbox code
+      final isLocalMatch = smsCode == state.generatedOtp;
+      final isSandboxMatch = (state.verificationId == "+919999999999" && smsCode == "123456");
+
+      if (isLocalMatch || isSandboxMatch) {
+        // Sign in anonymously in Firebase Auth (Real-time attempt)
+        debugPrint("Firebase: Attempting real anonymous sign in...");
+        final userCredential = await _auth.signInAnonymously();
+        final user = userCredential.user;
+
+        if (user != null) {
+          // Record authenticated user in Cloud Firestore (Real-time attempt)
+          debugPrint("Firestore: Attempting real user record write...");
+          await _firestore.collection('users').doc(user.uid).set({
+            'phoneNumber': state.verificationId!,
+            'createdAt': FieldValue.serverTimestamp(),
+            'lastLogin': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+
+          state = state.copyWith(
+            user: user,
+            isAuthenticated: true,
+            isLoading: false,
+          );
+          return true;
+        } else {
+          state = state.copyWith(
+            isLoading: false,
+            errorMessage: "Firebase: Returned an empty session user.",
+          );
+          return false;
+        }
       } else {
         state = state.copyWith(
           isLoading: false,
@@ -133,36 +139,11 @@ class AuthNotifier extends Notifier<AuthState> {
         );
         return false;
       }
-    }
-
-    if (state.verificationId == null) {
-      state = state.copyWith(errorMessage: "No verification code sent.");
-      return false;
-    }
-
-    try {
-      final credential = PhoneAuthProvider.credential(
-        verificationId: state.verificationId!,
-        smsCode: smsCode,
-      );
-
-      final userCredential = await _auth.signInWithCredential(credential);
-      state = state.copyWith(
-        user: userCredential.user,
-        isAuthenticated: true,
-        isLoading: false,
-      );
-      return true;
-    } on FirebaseAuthException catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: e.message ?? "Invalid OTP code.",
-      );
-      return false;
     } catch (e) {
+      debugPrint("Firebase/Firestore real-time verification error: $e");
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.toString(),
+        errorMessage: "Firebase/Firestore Error: ${e.toString()}",
       );
       return false;
     }
@@ -178,4 +159,32 @@ class AuthNotifier extends Notifier<AuthState> {
 
 final authProvider = NotifierProvider<AuthNotifier, AuthState>(() {
   return AuthNotifier();
+});
+
+final userProfileProvider = StreamProvider<DocumentSnapshot?>((ref) {
+  final uid = ref.watch(authProvider).user?.uid;
+  if (uid == null) return Stream.value(null);
+  return FirebaseFirestore.instance.collection('users').doc(uid).snapshots();
+});
+
+final firestoreDocumentsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
+  final uid = ref.watch(authProvider).user?.uid;
+  if (uid == null) return Stream.value([]);
+  return FirebaseFirestore.instance
+      .collection('users')
+      .doc(uid)
+      .collection('documents')
+      .snapshots()
+      .map((snapshot) => snapshot.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList());
+});
+
+final firestoreFamilyProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
+  final uid = ref.watch(authProvider).user?.uid;
+  if (uid == null) return Stream.value([]);
+  return FirebaseFirestore.instance
+      .collection('users')
+      .doc(uid)
+      .collection('family')
+      .snapshots()
+      .map((snapshot) => snapshot.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList());
 });

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "524470690039",
+    "project_id": "oneid-d6720",
+    "storage_bucket": "oneid-d6720.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:524470690039:android:69a45f30c34a3b05ea73f2",
+        "android_client_info": {
+          "package_name": "com.example.oneid"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDjh6Oo49kKY5OIPV5q8usDLC1ae3L3KaY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

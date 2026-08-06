@@ -1,91 +1,37 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
+import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
 
-class DocumentsPage extends StatefulWidget {
+class DocumentsPage extends ConsumerStatefulWidget {
   const DocumentsPage({super.key});
 
   @override
-  State<DocumentsPage> createState() => _DocumentsPageState();
+  ConsumerState<DocumentsPage> createState() => _DocumentsPageState();
 }
 
-class _DocumentsPageState extends State<DocumentsPage> {
+class _DocumentsPageState extends ConsumerState<DocumentsPage> {
   String _searchQuery = '';
   String _selectedCategory = 'All';
 
-  final List<Map<String, dynamic>> _documents = [
-    {
-      'id': '1',
-      'title': 'Aadhaar Card',
-      'subTitle': 'Government of India',
-      'number': 'XXXX XXXX 8921',
-      'category': 'Identity',
-      'color': AppColors.identity,
-      'icon': Icons.fingerprint_rounded,
-      'holder': 'Rahul Sharma',
-      'expiry': 'N/A',
-      'issueDate': '12/04/2018',
-    },
-    {
-      'id': '2',
-      'title': 'PAN Card',
-      'subTitle': 'Income Tax Department',
-      'number': 'ABCDE1234F',
-      'category': 'Finance',
-      'color': AppColors.finance,
-      'icon': Icons.account_balance_wallet_rounded,
-      'holder': 'Rahul Sharma',
-      'expiry': 'N/A',
-      'issueDate': '25/08/2020',
-    },
-    {
-      'id': '3',
-      'title': 'Driving License',
-      'subTitle': 'Ministry of Road Transport',
-      'number': 'DL-1420220034567',
-      'category': 'Travel',
-      'color': AppColors.travel,
-      'icon': Icons.directions_car_rounded,
-      'holder': 'Rahul Sharma',
-      'expiry': '15/09/2035',
-      'issueDate': '16/09/2020',
-    },
-    {
-      'id': '4',
-      'title': 'University ID',
-      'subTitle': 'IIT Bombay',
-      'number': '2021CSE045',
-      'category': 'Education',
-      'color': AppColors.education,
-      'icon': Icons.school_rounded,
-      'holder': 'Rahul Sharma',
-      'expiry': '30/06/2025',
-      'issueDate': '01/08/2021',
-    },
-    {
-      'id': '5',
-      'title': 'Health Insurance',
-      'subTitle': 'Star Health Insurance',
-      'number': 'SHI-88762-998',
-      'category': 'Health',
-      'color': AppColors.health,
-      'icon': Icons.health_and_safety_rounded,
-      'holder': 'Rahul Sharma & Family',
-      'expiry': '10/12/2026',
-      'issueDate': '11/12/2023',
-    },
-  ];
-
   List<String> get _categories => ['All', 'Identity', 'Finance', 'Travel', 'Education', 'Health'];
 
-  List<Map<String, dynamic>> get _filteredDocuments {
-    return _documents.where((doc) {
-      final matchesCategory = _selectedCategory == 'All' || doc['category'] == _selectedCategory;
-      final matchesSearch = doc['title'].toString().toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          doc['subTitle'].toString().toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          doc['number'].toString().toLowerCase().contains(_searchQuery.toLowerCase());
-      return matchesCategory && matchesSearch;
-    }).toList();
+  IconData _getIconData(String? iconName) {
+    switch (iconName) {
+      case 'fingerprint':
+        return Icons.fingerprint_rounded;
+      case 'wallet':
+        return Icons.account_balance_wallet_rounded;
+      case 'car':
+        return Icons.directions_car_rounded;
+      case 'school':
+        return Icons.school_rounded;
+      case 'health':
+        return Icons.health_and_safety_rounded;
+      default:
+        return Icons.badge_rounded;
+    }
   }
 
   void _showDocumentDetails(BuildContext context, Map<String, dynamic> doc) {
@@ -95,6 +41,9 @@ class _DocumentsPageState extends State<DocumentsPage> {
       backgroundColor: Colors.transparent,
       builder: (context) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
+        final color = Color(doc['colorValue'] as int? ?? 0xFF5856D6);
+        final icon = _getIconData(doc['iconName'] as String?);
+
         return Container(
           decoration: BoxDecoration(
             color: isDark ? AppColors.darkSurface : Colors.white,
@@ -123,8 +72,8 @@ class _DocumentsPageState extends State<DocumentsPage> {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      doc['color'],
-                      doc['color'].withValues(alpha: 0.7),
+                      color,
+                      color.withValues(alpha: 0.7),
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -132,7 +81,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
-                      color: doc['color'].withValues(alpha: 0.3),
+                      color: color.withValues(alpha: 0.3),
                       blurRadius: 16,
                       offset: const Offset(0, 8),
                     )
@@ -144,7 +93,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Icon(doc['icon'], color: Colors.white, size: 36),
+                        Icon(icon, color: Colors.white, size: 36),
                         Text(
                           doc['category'].toString().toUpperCase(),
                           style: const TextStyle(
@@ -158,7 +107,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     ),
                     const SizedBox(height: AppSpacing.huge),
                     Text(
-                      doc['title'],
+                      doc['title'] ?? '',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 22,
@@ -166,7 +115,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                       ),
                     ),
                     Text(
-                      doc['subTitle'],
+                      doc['subTitle'] ?? '',
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 14,
@@ -175,7 +124,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     Text(
-                      doc['number'],
+                      doc['number'] ?? '',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
@@ -195,19 +144,23 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     ),
               ),
               const Divider(height: AppSpacing.xl),
-              _buildDetailRow("Card Holder", doc['holder']),
-              _buildDetailRow("Document ID / Number", doc['number']),
-              _buildDetailRow("Issue Date", doc['issueDate']),
-              _buildDetailRow("Expiry Date", doc['expiry']),
+              _buildDetailRow("Card Holder", doc['holder'] ?? 'N/A'),
+              _buildDetailRow("Document ID / Number", doc['number'] ?? 'N/A'),
+              _buildDetailRow("Issue Date", doc['issueDate'] ?? 'N/A'),
+              _buildDetailRow("Expiry Date", doc['expiry'] ?? 'N/A'),
               const SizedBox(height: AppSpacing.xl),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.share_rounded),
-                      label: const Text("Share Securely"),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _deleteConfirmDialog(context, doc['id']);
+                      },
+                      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                      label: const Text("Delete Card", style: TextStyle(color: AppColors.error)),
                       style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AppColors.error),
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -241,6 +194,33 @@ class _DocumentsPageState extends State<DocumentsPage> {
     );
   }
 
+  void _deleteConfirmDialog(BuildContext context, String docId) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Delete Document?"),
+        content: const Text("Are you sure you want to permanently delete this card from your secure local vault?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Cancel"),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              ref.read(documentsProvider.notifier).deleteDocument(docId);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text("Document deleted successfully")),
+              );
+            },
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text("Delete"),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDetailRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
@@ -258,6 +238,16 @@ class _DocumentsPageState extends State<DocumentsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final allDocuments = ref.watch(documentsProvider);
+
+    // Apply filtering on loaded Hive docs
+    final filteredDocuments = allDocuments.where((doc) {
+      final matchesCategory = _selectedCategory == 'All' || doc['category'] == _selectedCategory;
+      final matchesSearch = (doc['title'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          (doc['subTitle'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          (doc['number'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase());
+      return matchesCategory && matchesSearch;
+    }).toList();
 
     return Scaffold(
       body: SafeArea(
@@ -296,8 +286,22 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     child: IconButton(
                       icon: const Icon(Icons.add_rounded, color: AppColors.primary, size: 28),
                       onPressed: () {
+                        // Quick Add simulated card logic that writes directly to Hive
+                        final docId = DateTime.now().millisecondsSinceEpoch.toString();
+                        ref.read(documentsProvider.notifier).addDocument({
+                          'id': docId,
+                          'title': 'New Scanned Card',
+                          'subTitle': 'Manual Upload',
+                          'number': 'XXXX-XXXX-1122',
+                          'category': 'Identity',
+                          'colorValue': 0xFF5856D6,
+                          'iconName': 'badge',
+                          'holder': 'Rahul Sharma',
+                          'expiry': 'N/A',
+                          'issueDate': 'Today',
+                        });
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text("Add document wizard coming soon")),
+                          const SnackBar(content: Text("Simulated card added to Hive DB!")),
                         );
                       },
                     ),
@@ -358,7 +362,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
 
               // Document Cards List
               Expanded(
-                child: _filteredDocuments.isEmpty
+                child: filteredDocuments.isEmpty
                     ? Center(
                         child: Text(
                           "No documents found matching filters",
@@ -366,10 +370,13 @@ class _DocumentsPageState extends State<DocumentsPage> {
                         ),
                       )
                     : ListView.builder(
-                        itemCount: _filteredDocuments.length,
+                        itemCount: filteredDocuments.length,
                         physics: const BouncingScrollPhysics(),
                         itemBuilder: (context, index) {
-                          final doc = _filteredDocuments[index];
+                          final doc = filteredDocuments[index];
+                          final color = Color(doc['colorValue'] as int? ?? 0xFF5856D6);
+                          final icon = _getIconData(doc['iconName'] as String?);
+
                           return Card(
                             margin: const EdgeInsets.only(bottom: AppSpacing.md),
                             color: isDark ? AppColors.darkSurface : Colors.white,
@@ -385,20 +392,20 @@ class _DocumentsPageState extends State<DocumentsPage> {
                                 width: 48,
                                 height: 48,
                                 decoration: BoxDecoration(
-                                  color: doc['color'].withValues(alpha: 0.1),
+                                  color: color.withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: Icon(doc['icon'], color: doc['color']),
+                                child: Icon(icon, color: color),
                               ),
                               title: Text(
-                                doc['title'],
+                                doc['title'] ?? '',
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
-                              subtitle: Text(doc['subTitle']),
+                              subtitle: Text(doc['subTitle'] ?? ''),
                               trailing: Text(
-                                doc['category'],
+                                doc['category'] ?? '',
                                 style: TextStyle(
-                                  color: doc['color'],
+                                  color: color,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12,
                                 ),

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +7,7 @@ import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/core/widgets/custom_button.dart';
 import 'package:oneid/core/widgets/custom_text_field.dart';
+import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 
 class ProfileSetupPage extends ConsumerStatefulWidget {
   const ProfileSetupPage({super.key});
@@ -27,20 +29,42 @@ class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
     super.dispose();
   }
 
-  void _onCompleteSetup() {
+  void _onCompleteSetup() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
       _isLoading = true;
     });
 
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-      });
-      context.go(RouteNames.home);
-    });
+    try {
+      final uid = ref.read(authProvider).user?.uid;
+      if (uid != null) {
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          'name': _nameController.text.trim(),
+          'email': _emailController.text.trim(),
+          'profileCompleted': true,
+        }, SetOptions(merge: true));
+      }
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        context.go(RouteNames.pinSetup);
+      }
+    } catch (e) {
+      debugPrint("Error saving profile to Firestore: $e");
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Failed to save profile: $e"),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
   }
 
   @override

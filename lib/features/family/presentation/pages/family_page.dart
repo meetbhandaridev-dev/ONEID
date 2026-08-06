@@ -1,53 +1,88 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
+import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 
-class FamilyPage extends StatefulWidget {
+class FamilyPage extends ConsumerStatefulWidget {
   const FamilyPage({super.key});
 
   @override
-  State<FamilyPage> createState() => _FamilyPageState();
+  ConsumerState<FamilyPage> createState() => _FamilyPageState();
 }
 
-class _FamilyPageState extends State<FamilyPage> {
-  final List<Map<String, dynamic>> _familyMembers = [
-    {
-      'name': 'Rahul Sharma',
-      'relation': 'Self',
-      'role': 'Owner / Admin',
-      'initials': 'RS',
-      'status': 'Fully Secured',
-      'statusColor': AppColors.success,
-      'sharedDocs': 5,
-    },
-    {
-      'name': 'Priya Sharma',
-      'relation': 'Wife',
-      'role': 'Co-Owner',
-      'initials': 'PS',
-      'status': 'Fully Secured',
-      'statusColor': AppColors.success,
-      'sharedDocs': 3,
-    },
-    {
-      'name': 'Amit Sharma',
-      'relation': 'Son',
-      'role': 'Member',
-      'initials': 'AS',
-      'status': 'Secured',
-      'statusColor': AppColors.success,
-      'sharedDocs': 2,
-    },
-    {
-      'name': 'Sneha Sharma',
-      'relation': 'Mother',
-      'role': 'Member',
-      'initials': 'SS',
-      'status': 'Invite Pending',
-      'statusColor': AppColors.warning,
-      'sharedDocs': 0,
-    },
-  ];
+class _FamilyPageState extends ConsumerState<FamilyPage> {
+  @override
+  void initState() {
+    super.initState();
+    _prepopulateFamilyIfEmpty();
+  }
+
+  Future<void> _prepopulateFamilyIfEmpty() async {
+    try {
+      final uid = ref.read(authProvider).user?.uid;
+      if (uid == null) return;
+
+      final snapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('family')
+          .get();
+
+      if (snapshot.docs.isEmpty) {
+        // Pre-populate with default family members
+        final defaults = [
+          {
+            'name': 'Rahul Sharma',
+            'relation': 'Self',
+            'role': 'Owner / Admin',
+            'initials': 'RS',
+            'status': 'Fully Secured',
+            'statusColorValue': AppColors.success.toARGB32(),
+            'sharedDocs': 5,
+          },
+          {
+            'name': 'Priya Sharma',
+            'relation': 'Wife',
+            'role': 'Co-Owner',
+            'initials': 'PS',
+            'status': 'Fully Secured',
+            'statusColorValue': AppColors.success.toARGB32(),
+            'sharedDocs': 3,
+          },
+          {
+            'name': 'Amit Sharma',
+            'relation': 'Son',
+            'role': 'Member',
+            'initials': 'AS',
+            'status': 'Secured',
+            'statusColorValue': AppColors.success.toARGB32(),
+            'sharedDocs': 2,
+          },
+          {
+            'name': 'Sneha Sharma',
+            'relation': 'Mother',
+            'role': 'Member',
+            'initials': 'SS',
+            'status': 'Invite Pending',
+            'statusColorValue': AppColors.warning.toARGB32(),
+            'sharedDocs': 0,
+          },
+        ];
+
+        for (var member in defaults) {
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(uid)
+              .collection('family')
+              .add(member);
+        }
+      }
+    } catch (e) {
+      debugPrint("Failed to prepopulate family ring: $e");
+    }
+  }
 
   void _showPermissionsDialog(BuildContext context, Map<String, dynamic> member) {
     showModalBottomSheet(
@@ -182,14 +217,27 @@ class _FamilyPageState extends State<FamilyPage> {
             child: const Text("Cancel"),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(context);
-              setState(() {
-                _familyMembers.removeWhere((m) => m['name'] == member['name']);
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text("${member['name']} removed from family ring.")),
-              );
+              try {
+                final uid = ref.read(authProvider).user?.uid;
+                if (uid != null && member['id'] != null) {
+                  await FirebaseFirestore.instance
+                      .collection('users')
+                      .doc(uid)
+                      .collection('family')
+                      .doc(member['id'].toString())
+                      .delete();
+
+                  if (mounted) {
+                    ScaffoldMessenger.of(this.context).showSnackBar(
+                      SnackBar(content: Text("${member['name']} removed from family ring.")),
+                    );
+                  }
+                }
+              } catch (e) {
+                debugPrint("Failed to remove family member: $e");
+              }
             },
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
             child: const Text("Remove"),
@@ -284,26 +332,50 @@ class _FamilyPageState extends State<FamilyPage> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: () {
+                    onPressed: () async {
                       if (nameController.text.isEmpty || relationController.text.isEmpty) return;
                       Navigator.pop(context);
-                      setState(() {
-                        _familyMembers.add({
-                          'name': nameController.text.trim(),
-                          'relation': relationController.text.trim(),
-                          'role': 'Member',
-                          'initials': nameController.text.trim().substring(0, 2).toUpperCase(),
-                          'status': 'Invite Pending',
-                          'statusColor': AppColors.warning,
-                          'sharedDocs': 0,
-                        });
-                      });
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text("Secure invite link generated and sent!"),
-                          backgroundColor: AppColors.success,
-                        ),
-                      );
+
+                      try {
+                        final uid = ref.read(authProvider).user?.uid;
+                        if (uid != null) {
+                          final name = nameController.text.trim();
+                          String initials = "FM";
+                          if (name.isNotEmpty) {
+                            final parts = name.split(" ");
+                            if (parts.length > 1) {
+                              initials = "${parts[0][0]}${parts[1][0]}".toUpperCase();
+                            } else if (parts[0].isNotEmpty) {
+                              initials = parts[0][0].toUpperCase();
+                            }
+                          }
+
+                          await FirebaseFirestore.instance
+                              .collection('users')
+                              .doc(uid)
+                              .collection('family')
+                              .add({
+                            'name': name,
+                            'relation': relationController.text.trim(),
+                            'role': 'Member',
+                            'initials': initials,
+                            'status': 'Invite Pending',
+                            'statusColorValue': AppColors.warning.toARGB32(),
+                            'sharedDocs': 0,
+                          });
+
+                          if (mounted) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              const SnackBar(
+                                content: Text("Secure invite link generated and sent!"),
+                                backgroundColor: AppColors.success,
+                              ),
+                            );
+                          }
+                        }
+                      } catch (e) {
+                        debugPrint("Failed to add family member: $e");
+                      }
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
@@ -452,67 +524,87 @@ class _FamilyPageState extends State<FamilyPage> {
 
               // Family List
               Expanded(
-                child: ListView.builder(
-                  itemCount: _familyMembers.length,
-                  physics: const BouncingScrollPhysics(),
-                  itemBuilder: (context, index) {
-                    final member = _familyMembers[index];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                      color: isDark ? AppColors.darkSurface : Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
-                        ),
-                      ),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          radius: 24,
-                          backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                          child: Text(
-                            member['initials'],
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
+                child: ref.watch(firestoreFamilyProvider).when(
+                  data: (members) {
+                    if (members.isEmpty) {
+                      return Center(
+                        child: Text(
+                          "No family members linked yet.",
+                          style: TextStyle(
+                            color: isDark ? Colors.white54 : AppColors.textSecondary,
+                            fontStyle: FontStyle.italic,
                           ),
                         ),
-                        title: Text(
-                          member['name'],
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          "${member['relation']} • ${member['role']}",
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              member['status'],
-                              style: TextStyle(
-                                color: member['statusColor'],
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
+                      );
+                    }
+
+                    return ListView.builder(
+                      itemCount: members.length,
+                      physics: const BouncingScrollPhysics(),
+                      itemBuilder: (context, index) {
+                        final member = members[index];
+                        final statusColor = Color(member['statusColorValue'] as int? ?? AppColors.success.toARGB32());
+
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                          color: isDark ? AppColors.darkSurface : Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(
+                              color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+                            ),
+                          ),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              radius: 24,
+                              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                              child: Text(
+                                member['initials'] ?? 'FM',
+                                style: const TextStyle(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              "${member['sharedDocs']} shared docs",
-                              style: const TextStyle(
-                                color: Colors.grey,
-                                fontSize: 11,
-                              ),
+                            title: Text(
+                              member['name'] ?? 'Member',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
-                          ],
-                        ),
-                        onTap: () => _showPermissionsDialog(context, member),
-                      ),
+                            subtitle: Text(
+                              "${member['relation'] ?? ''} • ${member['role'] ?? 'Member'}",
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            trailing: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  member['status'] ?? 'Secured',
+                                  style: TextStyle(
+                                    color: statusColor,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  "${member['sharedDocs'] ?? 0} shared docs",
+                                  style: const TextStyle(
+                                    color: Colors.grey,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            onTap: () => _showPermissionsDialog(context, member),
+                          ),
+                        );
+                      },
                     );
                   },
+                  loading: () => const Center(child: CircularProgressIndicator()),
+                  error: (e, s) => Center(child: Text("Error loading family: $e")),
                 ),
               ),
             ],

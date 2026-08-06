@@ -18,6 +18,10 @@ final class RouteNames {
 
   static const String profileSetup = '/profile-setup';
 
+  static const String pinSetup = '/pin-setup';
+
+  static const String pinLock = '/pin-lock';
+
   // ---------------------------------------------------------------------------
   // Main Navigation
   // ---------------------------------------------------------------------------

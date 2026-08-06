@@ -1,9 +1,10 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:oneid/app/router/route_names.dart';
 import 'package:oneid/core/constants/app_assets.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -39,10 +40,35 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller.forward();
 
-    Timer(const Duration(seconds: 2), () {
+    Timer(const Duration(seconds: 2), () async {
       if (!mounted) return;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final onboardingCompleted = prefs.getBool('onboarding_completed') ?? false;
+        final hasUserSession = FirebaseAuth.instance.currentUser != null;
+        final savedPin = prefs.getString('security_pin');
 
-      context.go(RouteNames.onboarding);
+        if (!mounted) return;
+
+        if (hasUserSession) {
+          if (savedPin != null && savedPin.isNotEmpty) {
+            context.go(RouteNames.pinLock);
+          } else {
+            context.go(RouteNames.pinSetup);
+          }
+        } else {
+          if (onboardingCompleted) {
+            context.go(RouteNames.login);
+          } else {
+            context.go(RouteNames.onboarding);
+          }
+        }
+      } catch (e) {
+        debugPrint("Splash initialization platform checks failed: $e. Falling back to onboarding.");
+        if (mounted) {
+          context.go(RouteNames.onboarding);
+        }
+      }
     });
   }
 

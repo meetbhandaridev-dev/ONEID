@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>ONEID needs camera access to scan physical ID cards for OCR document extraction.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ONEID needs microphone access for video capture support during scanning if required.</string>
 </dict>
 </plist>

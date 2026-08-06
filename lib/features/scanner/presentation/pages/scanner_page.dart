@@ -1,21 +1,32 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:camera/camera.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
+import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
 
-class ScannerPage extends StatefulWidget {
+class ScannerPage extends ConsumerStatefulWidget {
   const ScannerPage({super.key});
 
   @override
-  State<ScannerPage> createState() => _ScannerPageState();
+  ConsumerState<ScannerPage> createState() => _ScannerPageState();
 }
 
-class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStateMixin {
+class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<double> _scanLineAnimation;
   bool _isFlashOn = false;
   bool _isScanning = false;
   String _selectedScanType = 'Aadhaar';
+
+  CameraController? _cameraController;
+  List<CameraDescription> _cameras = [];
+  bool _isCameraInitialized = false;
+  bool _hasCameraPermission = false;
+  bool _isCheckingPermission = true;
 
   @override
   void initState() {
@@ -28,30 +39,165 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
     _scanLineAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
     );
+
+    _checkPermissionAndInitCamera();
   }
 
   @override
   void dispose() {
     _animationController.dispose();
+    _cameraController?.dispose();
     super.dispose();
   }
 
-  void _simulateScanning() {
-    if (_isScanning) return;
+  Future<void> _checkPermissionAndInitCamera() async {
     setState(() {
-      _isScanning = true;
+      _isCheckingPermission = true;
     });
+
+    final status = await Permission.camera.status;
+    if (status.isGranted) {
+      setState(() {
+        _hasCameraPermission = true;
+      });
+      await _initializeCamera();
+    } else {
+      final result = await Permission.camera.request();
+      if (result.isGranted) {
+        setState(() {
+          _hasCameraPermission = true;
+        });
+        await _initializeCamera();
+      } else {
+        setState(() {
+          _hasCameraPermission = false;
+          _isCheckingPermission = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _initializeCamera() async {
+    try {
+      _cameras = await availableCameras();
+      if (_cameras.isEmpty) {
+        setState(() {
+          _isCheckingPermission = false;
+        });
+        return;
+      }
+
+      // Use the first back camera if available
+      final backCamera = _cameras.firstWhere(
+        (camera) => camera.lensDirection == CameraLensDirection.back,
+        orElse: () => _cameras.first,
+      );
+
+      _cameraController = CameraController(
+        backCamera,
+        ResolutionPreset.medium,
+        enableAudio: false,
+      );
+
+      await _cameraController!.initialize();
+      if (mounted) {
+        setState(() {
+          _isCameraInitialized = true;
+          _isCheckingPermission = false;
+        });
+      }
+    } catch (e) {
+      debugPrint("Camera initialization error: $e");
+      if (mounted) {
+        setState(() {
+          _isCheckingPermission = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleCamera() async {
+    if (_cameras.length < 2) return;
+    final currentLensDirection = _cameraController?.description.lensDirection;
+    CameraDescription? nextCamera;
+    if (currentLensDirection == CameraLensDirection.back) {
+      nextCamera = _cameras.firstWhere(
+        (camera) => camera.lensDirection == CameraLensDirection.front,
+        orElse: () => _cameras.first,
+      );
+    } else {
+      nextCamera = _cameras.firstWhere(
+        (camera) => camera.lensDirection == CameraLensDirection.back,
+        orElse: () => _cameras.first,
+      );
+    }
+
+    setState(() {
+      _isCameraInitialized = false;
+    });
+    await _cameraController?.dispose();
+    _cameraController = CameraController(
+      nextCamera,
+      ResolutionPreset.medium,
+      enableAudio: false,
+    );
+    try {
+      await _cameraController!.initialize();
+      if (mounted) {
+        setState(() {
+          _isCameraInitialized = true;
+        });
+      }
+    } catch (e) {
+      debugPrint("Error switching camera: $e");
+    }
+  }
+
+  Future<void> _toggleFlash() async {
+    if (!_isCameraInitialized || _cameraController == null) return;
+    try {
+      if (_isFlashOn) {
+        await _cameraController!.setFlashMode(FlashMode.off);
+      } else {
+        await _cameraController!.setFlashMode(FlashMode.torch);
+      }
+      setState(() {
+        _isFlashOn = !_isFlashOn;
+      });
+    } catch (e) {
+      debugPrint("Error toggling flash: $e");
+    }
+  }
+
+  Future<void> _captureAndScan() async {
+    if (_isScanning) return;
+
+    XFile? capturedFile;
+    if (_isCameraInitialized && _cameraController != null) {
+      try {
+        setState(() {
+          _isScanning = true;
+        });
+        capturedFile = await _cameraController!.takePicture();
+      } catch (e) {
+        debugPrint("Error taking picture: $e");
+      }
+    } else {
+      setState(() {
+        _isScanning = true;
+      });
+    }
 
     Timer(const Duration(milliseconds: 2500), () {
       if (!mounted) return;
       setState(() {
         _isScanning = false;
       });
-      _showScanResults();
+      _showScanResults(capturedFile?.path);
     });
   }
 
-  void _showScanResults() {
+  void _showScanResults([String? imagePath]) {
     final results = _getMockScanData();
     showModalBottomSheet(
       context: context,
@@ -80,6 +226,26 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
+              if (imagePath != null) ...[
+                Center(
+                  child: Container(
+                    height: 120,
+                    width: 200,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: isDark ? Colors.white24 : Colors.black12, width: 2),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.file(
+                        File(imagePath),
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               Row(
                 children: [
                   const Icon(Icons.verified_rounded, color: AppColors.success, size: 28),
@@ -140,6 +306,52 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () {
+                        final id = DateTime.now().millisecondsSinceEpoch.toString();
+                        Map<String, dynamic> doc;
+                        if (_selectedScanType == 'PAN') {
+                          doc = {
+                            'id': id,
+                            'title': 'PAN Card',
+                            'subTitle': 'Income Tax Department',
+                            'number': 'ABCDE1234F',
+                            'category': 'Finance',
+                            'colorValue': 0xFF34C759,
+                            'iconName': 'wallet',
+                            'holder': 'Rahul Sharma',
+                            'expiry': 'N/A',
+                            'issueDate': '25/08/2020',
+                          };
+                        } else if (_selectedScanType == 'Driving License') {
+                          doc = {
+                            'id': id,
+                            'title': 'Driving License',
+                            'subTitle': 'Ministry of Road Transport',
+                            'number': 'DL-1420220034567',
+                            'category': 'Travel',
+                            'colorValue': 0xFF30B0C7,
+                            'iconName': 'car',
+                            'holder': 'Rahul Sharma',
+                            'expiry': '15/09/2035',
+                            'issueDate': '16/09/2020',
+                          };
+                        } else {
+                          doc = {
+                            'id': id,
+                            'title': 'Aadhaar Card',
+                            'subTitle': 'Government of India',
+                            'number': 'XXXX XXXX 8921',
+                            'category': 'Identity',
+                            'colorValue': 0xFF5856D6,
+                            'iconName': 'fingerprint',
+                            'holder': 'Rahul Sharma',
+                            'expiry': 'N/A',
+                            'issueDate': '12/04/2018',
+                          };
+                        }
+
+                        // Save to both Hive and Firestore
+                        ref.read(documentsProvider.notifier).addDocument(doc);
+
                         Navigator.pop(context);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -236,7 +448,6 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      // Simulated Camera Viewfinder
                       Container(
                         width: frameWidth,
                         height: frameHeight,
@@ -252,6 +463,54 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
                           borderRadius: BorderRadius.circular(22),
                           child: Stack(
                             children: [
+                              if (_isCameraInitialized && _cameraController != null)
+                                Positioned.fill(
+                                  child: CameraPreview(_cameraController!),
+                                )
+                              else if (_isCheckingPermission)
+                                const Center(
+                                  child: CircularProgressIndicator(
+                                    color: AppColors.primary,
+                                  ),
+                                )
+                              else if (!_hasCameraPermission)
+                                Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(AppSpacing.md),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(
+                                          Icons.no_photography_rounded,
+                                          color: Colors.white54,
+                                          size: 40,
+                                        ),
+                                        const SizedBox(height: AppSpacing.sm),
+                                        const Text(
+                                          "Camera permission is required to scan IDs",
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        const SizedBox(height: AppSpacing.md),
+                                        ElevatedButton(
+                                          onPressed: _checkPermissionAndInitCamera,
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: AppColors.primary,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: AppSpacing.md,
+                                              vertical: AppSpacing.sm,
+                                            ),
+                                          ),
+                                          child: const Text("Grant Permission"),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+
                               // Viewfinder Grid Overlay
                               GridView.builder(
                                 physics: const NeverScrollableScrollPhysics(),
@@ -311,7 +570,7 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
                                     ],
                                   ),
                                 ),
-                              if (!_isScanning)
+                              if (!_isScanning && !_isCheckingPermission && _hasCameraPermission)
                                 Center(
                                   child: Icon(
                                     Icons.center_focus_weak_rounded,
@@ -335,18 +594,14 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   IconButton.filledTonal(
-                    onPressed: () {
-                      setState(() {
-                        _isFlashOn = !_isFlashOn;
-                      });
-                    },
+                    onPressed: _toggleFlash,
                     icon: Icon(
                       _isFlashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xxl),
                   GestureDetector(
-                    onTap: _simulateScanning,
+                    onTap: _captureAndScan,
                     child: Container(
                       width: 72,
                       height: 72,
@@ -369,7 +624,7 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
                   ),
                   const SizedBox(width: AppSpacing.xxl),
                   IconButton.filledTonal(
-                    onPressed: () {},
+                    onPressed: _toggleCamera,
                     icon: const Icon(Icons.flip_camera_ios_rounded),
                   ),
                 ],
@@ -381,7 +636,7 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
                 child: Column(
                   children: [
                     const Text(
-                      "Simulation Mode (Active)",
+                      "Document Scan Target Type",
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey),
                     ),
                     const SizedBox(height: AppSpacing.sm),

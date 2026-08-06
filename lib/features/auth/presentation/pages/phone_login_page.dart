@@ -38,7 +38,7 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
     final fullPhoneNumber = "+91${_phoneController.text.trim()}";
 
     try {
-      await ref.read(authProvider.notifier).sendOtp(
+      final otp = await ref.read(authProvider.notifier).sendOtp(
         fullPhoneNumber,
         onCodeAutoRetrieval: (code) {},
         onError: (error) {
@@ -48,7 +48,17 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
           });
         },
       );
-      if (mounted) {
+      if (otp != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              "🔒 ONEID Debug: Simulated OTP code is $otp",
+              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+            ),
+            backgroundColor: AppColors.primary,
+            duration: const Duration(seconds: 15),
+          ),
+        );
         setState(() {
           _isLoading = false;
         });
