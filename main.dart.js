@@ -110030,7 +110030,7 @@ $S:0}
 A.aOl.prototype={
 $0(){var s=0,r=A.w(t.H),q=1,p=[],o,n,m,l
 var $async$$0=A.r(function(a,b){if(a===1){p.push(b)
-s=q}for(;;)switch(s){case 0:m=A.eO("https://htmlpreview.github.io/?https://github.com/meetbhandaridev-dev/ONEID/blob/main/privacy_policy.html",0,null)
+s=q}for(;;)switch(s){case 0:m=A.eO("https://meetbhandaridev-dev.github.io/oneid-privacy-policy/privacy_policy.html",0,null)
 q=3
 s=6
 return A.p(A.b1v(m,B.Nn),$async$$0)
