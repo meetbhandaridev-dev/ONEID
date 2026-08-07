@@ -7,6 +7,7 @@ import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/core/widgets/custom_button.dart';
 import 'package:oneid/core/widgets/custom_text_field.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class PhoneLoginPage extends ConsumerStatefulWidget {
   const PhoneLoginPage({super.key});
@@ -19,6 +20,7 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
   final _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
+  bool _agreeToPrivacy = false;
   String? _errorText;
 
   @override
@@ -29,6 +31,13 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
 
   void _onSendOtp() async {
     if (!_formKey.currentState!.validate()) return;
+
+    if (!_agreeToPrivacy) {
+      setState(() {
+        _errorText = "Please agree to the Privacy Policy to proceed.";
+      });
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -179,7 +188,65 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                   ],
                 ),
 
-                SizedBox(height: size.height * 0.05),
+                SizedBox(height: size.height * 0.03),
+
+                // Privacy Policy Checkbox Row
+                Row(
+                  children: [
+                    SizedBox(
+                      height: 24,
+                      width: 24,
+                      child: Checkbox(
+                        value: _agreeToPrivacy,
+                        activeColor: AppColors.primary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        onChanged: (val) {
+                          setState(() {
+                            _agreeToPrivacy = val ?? false;
+                            if (_agreeToPrivacy) {
+                              _errorText = null;
+                            }
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () async {
+                          final url = Uri.parse("https://github.com/meetbhandaridev-dev/ONEID/blob/main/privacy_policy.html");
+                          if (await canLaunchUrl(url)) {
+                            await launchUrl(url, mode: LaunchMode.externalApplication);
+                          } else {
+                            debugPrint("Could not launch $url");
+                          }
+                        },
+                        child: Text.rich(
+                          TextSpan(
+                            text: "I read and agree to the ",
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: isDark ? Colors.white70 : AppColors.textSecondary,
+                            ),
+                            children: [
+                              TextSpan(
+                                text: "Privacy Policy",
+                                style: TextStyle(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.bold,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                SizedBox(height: size.height * 0.03),
 
                 // Submit Button
                 CustomButton(
