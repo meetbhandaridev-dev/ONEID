@@ -231,7 +231,7 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                       child: GestureDetector(
                         onTap: () async {
                           final url = Uri.parse(
-                            "https://htmlpreview.github.io/?https://github.com/meetbhandaridev-dev/ONEID/blob/main/privacy_policy.html",
+                            "https://meetbhandaridev-dev.github.io/oneid-privacy-policy/privacy_policy.html",
                           );
                           try {
                             await launchUrl(
