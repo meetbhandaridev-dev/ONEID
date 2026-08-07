@@ -68,5 +68,5 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/icons/oneid.png
-    - assets/icons/oneid.ico
+    - assets/icons/Oneid.png
+    - assets/icons/Oneid.ico
