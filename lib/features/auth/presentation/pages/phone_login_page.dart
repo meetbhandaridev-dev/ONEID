@@ -231,7 +231,7 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                       child: GestureDetector(
                         onTap: () async {
                           final url = Uri.parse(
-                            "https://meetbhandaridev-dev.github.io/oneid-privacy-policy/privacy_policy.html",
+                            "https://meetbhandaridev-dev.github.io/oneid-privacy-policy/",
                           );
                           try {
                             await launchUrl(
@@ -256,7 +256,6 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                                 style: TextStyle(
                                   color: AppColors.primary,
                                   fontWeight: FontWeight.bold,
-                                  decoration: TextDecoration.underline,
                                 ),
                               ),
                             ],
