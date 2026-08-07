@@ -47,22 +47,27 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
     final fullPhoneNumber = "+91${_phoneController.text.trim()}";
 
     try {
-      final otp = await ref.read(authProvider.notifier).sendOtp(
-        fullPhoneNumber,
-        onCodeAutoRetrieval: (code) {},
-        onError: (error) {
-          setState(() {
-            _errorText = error;
-            _isLoading = false;
-          });
-        },
-      );
+      final otp = await ref
+          .read(authProvider.notifier)
+          .sendOtp(
+            fullPhoneNumber,
+            onCodeAutoRetrieval: (code) {},
+            onError: (error) {
+              setState(() {
+                _errorText = error;
+                _isLoading = false;
+              });
+            },
+          );
       if (otp != null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               "🔒 ONEID Debug: Simulated OTP code is $otp",
-              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
             ),
             backgroundColor: AppColors.primary,
             duration: const Duration(seconds: 15),
@@ -75,7 +80,9 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
       }
     } catch (e) {
       // Fallback for development if Firebase fails to initialize
-      debugPrint("Firebase SendOTP failed, falling back to dummy authentication: $e");
+      debugPrint(
+        "Firebase SendOTP failed, falling back to dummy authentication: $e",
+      );
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -123,7 +130,9 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                 Text(
                   "Enter your phone number to sign in or register.",
                   style: theme.textTheme.bodyLarge?.copyWith(
-                    color: isDark ? const Color(0xFF94A3B8) : AppColors.textSecondary,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : AppColors.textSecondary,
                   ),
                 ),
                 SizedBox(height: size.height * 0.06),
@@ -134,9 +143,13 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                   children: [
                     Container(
                       height: 56,
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
                       decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkSurface : AppColors.surface,
+                        color: isDark
+                            ? AppColors.darkSurface
+                            : AppColors.surface,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: isDark ? Colors.white12 : AppColors.border,
@@ -178,7 +191,8 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                           if (value == null || value.isEmpty) {
                             return 'Please enter phone number';
                           }
-                          if (value.length != 10 || int.tryParse(value) == null) {
+                          if (value.length != 10 ||
+                              int.tryParse(value) == null) {
                             return 'Please enter a valid 10-digit number';
                           }
                           return null;
@@ -216,9 +230,14 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                     Expanded(
                       child: GestureDetector(
                         onTap: () async {
-                          final url = Uri.parse("https://meetbhandaridev-dev.github.io/ONEID/privacy_policy.html");
+                          final url = Uri.parse(
+                            "https://htmlpreview.github.io/?https://github.com/meetbhandaridev-dev/ONEID/blob/main/privacy_policy.html",
+                          );
                           try {
-                            await launchUrl(url, mode: LaunchMode.externalApplication);
+                            await launchUrl(
+                              url,
+                              mode: LaunchMode.externalApplication,
+                            );
                           } catch (e) {
                             debugPrint("Could not launch $url: $e");
                           }
@@ -227,7 +246,9 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                           TextSpan(
                             text: "I read and agree to the ",
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: isDark ? Colors.white70 : AppColors.textSecondary,
+                              color: isDark
+                                  ? Colors.white70
+                                  : AppColors.textSecondary,
                             ),
                             children: [
                               TextSpan(
@@ -254,9 +275,9 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                   isLoading: _isLoading,
                   onPressed: _onSendOtp,
                 ),
-                
+
                 SizedBox(height: size.height * 0.04),
-                
+
                 // Secure Info Card
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.lg),
