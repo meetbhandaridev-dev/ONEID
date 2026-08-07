@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy - ONEID</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #34C759;
+            --primary-dark: #248A3D;
+            --bg: #0F172A;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --text-main: #F8FAFC;
+            --text-muted: #94A3B8;
+            --border: rgba(255, 255, 255, 0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            line-height: 1.6;
+            padding: 2rem 1rem;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+
+        .logo {
+            font-size: 2.5rem;
+            font-weight: 800;
+            letter-spacing: -1px;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+
+        main {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 2.5rem;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 0.5rem;
+        }
+
+        h2 {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: var(--primary);
+            margin-top: 2rem;
+            margin-bottom: 1rem;
+        }
+
+        p {
+            color: var(--text-muted);
+            margin-bottom: 1rem;
+            font-size: 1rem;
+        }
+
+        ul {
+            list-style-type: none;
+            margin-bottom: 1.5rem;
+        }
+
+        li {
+            position: relative;
+            padding-left: 1.5rem;
+            margin-bottom: 0.5rem;
+            color: var(--text-muted);
+        }
+
+        li::before {
+            content: "•";
+            color: var(--primary);
+            font-weight: bold;
+            font-size: 1.2rem;
+            position: absolute;
+            left: 0;
+            top: -2px;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 3rem;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .highlight {
+            color: var(--text-main);
+            font-weight: 600;
+        }
+
+        @media (max-width: 600px) {
+            main {
+                padding: 1.5rem;
+            }
+            body {
+                padding: 1rem 0.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">ONEID</div>
+            <div class="subtitle">Secure Identity & Document Vault</div>
+        </header>
+
+        <main>
+            <h1>Privacy Policy</h1>
+            <p>Last updated: <span class="highlight">August 07, 2026</span></p>
+            <p>This Privacy Policy describes our policies and procedures on the collection, use, and disclosure of your information when you use the <span class="highlight">ONEID</span> mobile application and tells you about your privacy rights and how the law protects you.</p>
+
+            <h2>1. Information We Collect</h2>
+            <p>While using our Application, we may ask you to provide us with certain personally identifiable information that can be used to contact or identify you. This includes:</p>
+            <ul>
+                <li><span class="highlight">Phone Number</span>: Used to authenticate your account securely via OTP verification and link your vault.</li>
+                <li><span class="highlight">Profile Name and Email</span>: Used for profile identification within your synced Family Ring.</li>
+                <li><span class="highlight">Documents & Metadata</span>: Documents you scan or upload (Aadhaar, PAN, DL, Health records) are kept securely in your local database and backup up using fully secure Firestore rules.</li>
+            </ul>
+
+            <h2>2. Hardware & System Permissions</h2>
+            <p>To provide all identity vault functionalities, our app requires the following device permissions:</p>
+            <ul>
+                <li><span class="highlight">Camera Permission</span>: Used to scan physical documents and IDs directly from the app.</li>
+                <li><span class="highlight">Storage Permission</span>: Used to import existing PDF/images or export/save documents locally on your device.</li>
+                <li><span class="highlight">Notification Permission</span>: Used to alert you in real-time when a family member sends an invitation request or access parameter changes.</li>
+            </ul>
+
+            <h2>3. Security & Data Protection</h2>
+            <p>We prioritize the security of your documents and data. All information is guarded under strict authentication locks. We employ decentralized access constraints where other users (including family members) cannot read your vault uploads unless you explicitly grant them permissions inside the Family Ring configuration.</p>
+
+            <h2>4. Data Deletion Policy</h2>
+            <p>You have full control over your data. You can delete your personal documents, revoke family access permissions, or completely request account deletion at any time by contacting our support team or deleting your profile directly from the Settings tab in the application.</p>
+
+            <h2>5. Contact Us</h2>
+            <p>If you have any questions or complaints regarding this Privacy Policy, you can reach out to us:</p>
+            <ul>
+                <li>By Email: <span class="highlight">support@oneid.security</span></li>
+                <li>Website: <span class="highlight">https://oneid.security</span></li>
+            </ul>
+        </main>
+
+        <footer>
+            <p>© 2026 ONEID Security. All rights reserved.</p>
+        </footer>
+    </div>
+</body>
+</html>

@@ -12,6 +12,7 @@ class AuthState {
   final bool codeSent;
   final bool isAuthenticated;
   final String? generatedOtp;
+  final bool isNewUser;
 
   AuthState({
     this.user,
@@ -21,6 +22,7 @@ class AuthState {
     this.codeSent = false,
     this.isAuthenticated = false,
     this.generatedOtp,
+    this.isNewUser = false,
   });
 
   AuthState copyWith({
@@ -31,6 +33,7 @@ class AuthState {
     bool? codeSent,
     bool? isAuthenticated,
     String? generatedOtp,
+    bool? isNewUser,
   }) {
     return AuthState(
       user: user ?? this.user,
@@ -40,6 +43,7 @@ class AuthState {
       codeSent: codeSent ?? this.codeSent,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       generatedOtp: generatedOtp ?? this.generatedOtp,
+      isNewUser: isNewUser ?? this.isNewUser,
     );
   }
 }
@@ -111,10 +115,29 @@ class AuthNotifier extends Notifier<AuthState> {
         final user = userCredential.user;
 
         if (user != null) {
+          // Check if this phone number is already registered to another user profile
+          final phone = state.verificationId!;
+          final userQuery = await _firestore.collection('users')
+              .where('phoneNumber', isEqualTo: phone)
+              .limit(1)
+              .get();
+
+          if (userQuery.docs.isNotEmpty) {
+            final existingUid = userQuery.docs.first.id;
+            if (existingUid != user.uid) {
+              await _auth.signOut();
+              state = state.copyWith(
+                isLoading: false,
+                errorMessage: "This phone number is already registered on another account.",
+              );
+              return false;
+            }
+          }
+
           // Record authenticated user in Cloud Firestore (Real-time attempt)
           debugPrint("Firestore: Attempting real user record write...");
           await _firestore.collection('users').doc(user.uid).set({
-            'phoneNumber': state.verificationId!,
+            'phoneNumber': phone,
             'createdAt': FieldValue.serverTimestamp(),
             'lastLogin': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
@@ -187,4 +210,19 @@ final firestoreFamilyProvider = StreamProvider<List<Map<String, dynamic>>>((ref)
       .collection('family')
       .snapshots()
       .map((snapshot) => snapshot.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList());
+});
+
+final firestoreIncomingInvitationsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
+  final userDoc = ref.watch(userProfileProvider).value;
+  if (userDoc == null || !userDoc.exists) return Stream.value([]);
+  final data = userDoc.data() as Map<String, dynamic>?;
+  final phone = data?['phoneNumber']?.toString();
+  if (phone == null || phone.isEmpty) return Stream.value([]);
+
+  return FirebaseFirestore.instance
+      .collection('invitations')
+      .where('toPhone', isEqualTo: phone)
+      .where('status', isEqualTo: 'pending')
+      .snapshots()
+      .map((snapshot) => snapshot.docs.map((d) => {...d.data(), 'id': d.id}).toList());
 });

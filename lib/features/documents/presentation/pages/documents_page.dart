@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
+import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 
 
 class DocumentsPage extends ConsumerStatefulWidget {
@@ -17,6 +18,7 @@ class DocumentsPage extends ConsumerStatefulWidget {
 class _DocumentsPageState extends ConsumerState<DocumentsPage> {
   String _searchQuery = '';
   String _selectedCategory = 'All';
+  String? _selectedFamilyMemberId;
 
   bool _isLoading = false;
 
@@ -382,6 +384,7 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final allDocuments = ref.watch(documentsProvider);
+    final familyAsync = ref.watch(firestoreFamilyProvider);
 
     // Apply filtering on loaded Hive docs
     final filteredDocuments = allDocuments.where((doc) {
@@ -389,7 +392,15 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
       final matchesSearch = (doc['title'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase()) ||
           (doc['subTitle'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase()) ||
           (doc['number'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase());
-      return matchesCategory && matchesSearch;
+      
+      bool matchesFamily = true;
+      if (_selectedFamilyMemberId == 'self') {
+        matchesFamily = doc['assignedToUid'] == null;
+      } else if (_selectedFamilyMemberId != null) {
+        matchesFamily = doc['assignedToUid'] == _selectedFamilyMemberId;
+      }
+      
+      return matchesCategory && matchesSearch && matchesFamily;
     }).toList();
 
     return Scaffold(
@@ -506,6 +517,88 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                   },
                 ),
               ),
+
+              // Family Member Filter Chips
+              familyAsync.when(
+                data: (members) {
+                  if (members.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: AppSpacing.sm),
+                      SizedBox(
+                        height: 40,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(right: AppSpacing.sm),
+                              child: ChoiceChip(
+                                label: const Text("All Family"),
+                                selected: _selectedFamilyMemberId == null,
+                                onSelected: (val) {
+                                  if (val) setState(() => _selectedFamilyMemberId = null);
+                                },
+                                selectedColor: AppColors.primary,
+                                labelStyle: TextStyle(
+                                  color: _selectedFamilyMemberId == null ? Colors.white : (isDark ? Colors.white70 : AppColors.textPrimary),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(right: AppSpacing.sm),
+                              child: ChoiceChip(
+                                label: const Text("My Docs"),
+                                selected: _selectedFamilyMemberId == 'self',
+                                onSelected: (val) {
+                                  if (val) setState(() => _selectedFamilyMemberId = 'self');
+                                },
+                                selectedColor: AppColors.primary,
+                                labelStyle: TextStyle(
+                                  color: _selectedFamilyMemberId == 'self' ? Colors.white : (isDark ? Colors.white70 : AppColors.textPrimary),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                              ),
+                            ),
+                            ...members.map((member) {
+                              final memberId = member['id']?.toString() ?? member['linkedUid']?.toString() ?? '';
+                              if (memberId.isEmpty) return const SizedBox.shrink();
+                              final isSelected = _selectedFamilyMemberId == memberId;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: AppSpacing.sm),
+                                child: ChoiceChip(
+                                  label: Text("${member['name']}'s Docs"),
+                                  selected: isSelected,
+                                  onSelected: (val) {
+                                    if (val) setState(() => _selectedFamilyMemberId = memberId);
+                                  },
+                                  selectedColor: AppColors.primary,
+                                  labelStyle: TextStyle(
+                                    color: isSelected ? Colors.white : (isDark ? Colors.white70 : AppColors.textPrimary),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+                loading: () => const SizedBox.shrink(),
+                error: (err, stack) => const SizedBox.shrink(),
+              ),
               const SizedBox(height: AppSpacing.lg),
 
               Expanded(
@@ -550,7 +643,9 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                                     doc['title'] ?? '',
                                     style: const TextStyle(fontWeight: FontWeight.bold),
                                   ),
-                                  subtitle: Text(doc['subTitle'] ?? ''),
+                                  subtitle: Text(
+                                    "${doc['subTitle'] ?? ''}${doc['assignedToName'] != null ? ' • Assigned to ${doc['assignedToName']}' : ''}",
+                                  ),
                                   trailing: Text(
                                     doc['category'] ?? '',
                                     style: TextStyle(
@@ -587,7 +682,7 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
             ),
             padding: const EdgeInsets.all(AppSpacing.screen),
-            child: _AddDocumentForm(onSave: (title, category, filePath) {
+            child: _AddDocumentForm(onSave: (title, category, filePath, assignedToUid, assignedToName) {
               final docId = DateTime.now().millisecondsSinceEpoch.toString();
               final isPdf = filePath?.toLowerCase().endsWith('.pdf') ?? false;
 
@@ -611,9 +706,11 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                         : category == 'Identity'
                             ? 'fingerprint'
                             : 'badge',
-                'holder': 'Rahul Sharma',
+                'holder': assignedToName ?? 'Rahul Sharma',
                 'expiry': 'N/A',
                 'issueDate': 'Today',
+                'assignedToUid': assignedToUid,
+                'assignedToName': assignedToName,
               };
 
               ref.read(documentsProvider.notifier).addDocument(
@@ -636,20 +733,22 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
   }
 }
 
-class _AddDocumentForm extends StatefulWidget {
-  final Function(String title, String category, String? filePath) onSave;
+class _AddDocumentForm extends ConsumerStatefulWidget {
+  final Function(String title, String category, String? filePath, String? assignedToUid, String? assignedToName) onSave;
 
   const _AddDocumentForm({required this.onSave});
 
   @override
-  State<_AddDocumentForm> createState() => _AddDocumentFormState();
+  ConsumerState<_AddDocumentForm> createState() => _AddDocumentFormState();
 }
 
-class _AddDocumentFormState extends State<_AddDocumentForm> {
+class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
   final _formKey = GlobalKey<FormState>();
   String _title = '';
   String _selectedCategory = 'Identity';
   String? _filePath;
+  String? _selectedMemberId;
+  String? _selectedMemberName;
 
   final List<String> _categories = ['Identity', 'Finance', 'Travel', 'Education', 'Health'];
 
@@ -688,6 +787,8 @@ class _AddDocumentFormState extends State<_AddDocumentForm> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final familyAsync = ref.watch(firestoreFamilyProvider);
+
     return Form(
       key: _formKey,
       child: Column(
@@ -739,6 +840,54 @@ class _AddDocumentFormState extends State<_AddDocumentForm> {
               }
             },
           ),
+          familyAsync.when(
+            data: (members) {
+              if (members.isEmpty) return const SizedBox.shrink();
+              return Column(
+                children: [
+                  const SizedBox(height: AppSpacing.md),
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedMemberId,
+                    decoration: InputDecoration(
+                      labelText: "Assign to Family Member",
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: null,
+                        child: Text("Self"),
+                      ),
+                      ...members.map((member) {
+                        final memberId = member['id']?.toString() ?? member['linkedUid']?.toString() ?? '';
+                        return DropdownMenuItem(
+                          value: memberId,
+                          child: Text("${member['name']} (${member['relation']})"),
+                        );
+                      }),
+                    ],
+                    onChanged: (val) {
+                      setState(() {
+                        _selectedMemberId = val;
+                        if (val == null) {
+                          _selectedMemberName = null;
+                        } else {
+                          final match = members.firstWhere(
+                            (m) => (m['id']?.toString() ?? m['linkedUid']?.toString()) == val,
+                            orElse: () => <String, dynamic>{},
+                          );
+                          _selectedMemberName = match['name']?.toString();
+                        }
+                      });
+                    },
+                  ),
+                ],
+              );
+            },
+            loading: () => const SizedBox.shrink(),
+            error: (err, stack) => const SizedBox.shrink(),
+          ),
           const SizedBox(height: AppSpacing.lg),
           Row(
             children: [
@@ -776,7 +925,7 @@ class _AddDocumentFormState extends State<_AddDocumentForm> {
             onPressed: () {
               if (_formKey.currentState?.validate() ?? false) {
                 _formKey.currentState?.save();
-                widget.onSave(_title, _selectedCategory, _filePath);
+                widget.onSave(_title, _selectedCategory, _filePath, _selectedMemberId, _selectedMemberName);
                 Navigator.pop(context);
               }
             },
