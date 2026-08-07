@@ -32,6 +32,8 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
         return Icons.school_rounded;
       case 'health':
         return Icons.health_and_safety_rounded;
+      case 'travel':
+        return Icons.flight_takeoff_rounded;
       default:
         return Icons.badge_rounded;
     }

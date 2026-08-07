@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:oneid/features/documents/data/datasources/document_local_datasource.dart';
 import 'package:oneid/features/documents/data/datasources/document_storage_service.dart';
+import 'package:oneid/features/documents/data/datasources/b2_storage_service.dart';
 
 final documentLocalDataSourceProvider = Provider((ref) => DocumentLocalDataSource());
 final documentStorageServiceProvider = Provider((ref) => DocumentStorageService());
+final b2StorageServiceProvider = Provider((ref) => B2StorageService());
 
 
 class DocumentsNotifier extends Notifier<List<Map<String, dynamic>>> {
@@ -57,15 +59,20 @@ class DocumentsNotifier extends Notifier<List<Map<String, dynamic>>> {
       final uid = ref.read(authProvider).user?.uid;
       if (uid != null) {
         if (localFilePath != null) {
-          final storageService = ref.read(documentStorageServiceProvider);
-          final cloudUrl = await storageService.uploadFile(
+          final b2Storage = ref.read(b2StorageServiceProvider);
+          final cloudPath = await b2Storage.uploadFile(
             filePath: localFilePath,
             documentId: doc['id'].toString(),
             fileType: fileType ?? 'image',
             userId: uid,
           );
+          
           updatedDoc['localFilePath'] = localFilePath;
-          updatedDoc['cloudFileUrl'] = cloudUrl;
+          if (cloudPath != null) {
+            // Retrieve secure temporary presigned download link
+            final cloudUrl = await b2Storage.getSecureDownloadUrl(cloudPath);
+            updatedDoc['cloudFileUrl'] = cloudUrl;
+          }
         }
 
         await FirebaseFirestore.instance

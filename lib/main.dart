@@ -16,9 +16,5 @@ void main() async {
     debugPrint("Firebase initialization failed: $e");
   }
 
-  runApp(
-    const ProviderScope(
-      child: OneIDApp(),
-    ),
-  );
+  runApp(const ProviderScope(child: OneIDApp()));
 }

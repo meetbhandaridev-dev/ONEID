@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:camera/camera.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
@@ -16,209 +16,184 @@ class ScannerPage extends ConsumerStatefulWidget {
   ConsumerState<ScannerPage> createState() => _ScannerPageState();
 }
 
-class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  late Animation<double> _scanLineAnimation;
-  bool _isFlashOn = false;
+class _ScannerPageState extends ConsumerState<ScannerPage> {
   bool _isScanning = false;
   String _selectedScanType = 'Aadhaar';
-
-  CameraController? _cameraController;
-  List<CameraDescription> _cameras = [];
-  bool _isCameraInitialized = false;
-  bool _hasCameraPermission = false;
-  bool _isCheckingPermission = true;
   final TextRecognizer _textRecognizer = TextRecognizer();
+  late DocumentScanner _documentScanner;
 
   @override
   void initState() {
     super.initState();
-    _animationController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
-
-    _scanLineAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
+    _documentScanner = DocumentScanner(
+      options: DocumentScannerOptions(
+        documentFormat: DocumentFormat.jpeg,
+        mode: ScannerMode.filter, // Cleans shadows and enhances text
+        isGalleryImport: true,
+        pageLimit: 1,
+      ),
     );
-
-    _checkPermissionAndInitCamera();
   }
 
   @override
   void dispose() {
-    _animationController.dispose();
-    _cameraController?.dispose();
+    _documentScanner.close();
     _textRecognizer.close();
     super.dispose();
   }
 
-  Future<void> _checkPermissionAndInitCamera() async {
-    setState(() {
-      _isCheckingPermission = true;
-    });
-
-    final status = await Permission.camera.status;
-    if (status.isGranted) {
-      setState(() {
-        _hasCameraPermission = true;
-      });
-      await _initializeCamera();
-    } else {
-      final result = await Permission.camera.request();
-      if (result.isGranted) {
-        setState(() {
-          _hasCameraPermission = true;
-        });
-        await _initializeCamera();
-      } else {
-        setState(() {
-          _hasCameraPermission = false;
-          _isCheckingPermission = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _initializeCamera() async {
-    try {
-      _cameras = await availableCameras();
-      if (_cameras.isEmpty) {
-        setState(() {
-          _isCheckingPermission = false;
-        });
-        return;
-      }
-
-      // Use the first back camera if available
-      final backCamera = _cameras.firstWhere(
-        (camera) => camera.lensDirection == CameraLensDirection.back,
-        orElse: () => _cameras.first,
-      );
-
-      _cameraController = CameraController(
-        backCamera,
-        ResolutionPreset.medium,
-        enableAudio: false,
-      );
-
-      await _cameraController!.initialize();
-      if (mounted) {
-        setState(() {
-          _isCameraInitialized = true;
-          _isCheckingPermission = false;
-        });
-      }
-    } catch (e) {
-      debugPrint("Camera initialization error: $e");
-      if (mounted) {
-        setState(() {
-          _isCheckingPermission = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _toggleCamera() async {
-    if (_cameras.length < 2) return;
-    final currentLensDirection = _cameraController?.description.lensDirection;
-    CameraDescription? nextCamera;
-    if (currentLensDirection == CameraLensDirection.back) {
-      nextCamera = _cameras.firstWhere(
-        (camera) => camera.lensDirection == CameraLensDirection.front,
-        orElse: () => _cameras.first,
-      );
-    } else {
-      nextCamera = _cameras.firstWhere(
-        (camera) => camera.lensDirection == CameraLensDirection.back,
-        orElse: () => _cameras.first,
-      );
-    }
-
-    setState(() {
-      _isCameraInitialized = false;
-    });
-    await _cameraController?.dispose();
-    _cameraController = CameraController(
-      nextCamera,
-      ResolutionPreset.medium,
-      enableAudio: false,
-    );
-    try {
-      await _cameraController!.initialize();
-      if (mounted) {
-        setState(() {
-          _isCameraInitialized = true;
-        });
-      }
-    } catch (e) {
-      debugPrint("Error switching camera: $e");
-    }
-  }
-
-  Future<void> _toggleFlash() async {
-    if (!_isCameraInitialized || _cameraController == null) return;
-    try {
-      if (_isFlashOn) {
-        await _cameraController!.setFlashMode(FlashMode.off);
-      } else {
-        await _cameraController!.setFlashMode(FlashMode.torch);
-      }
-      setState(() {
-        _isFlashOn = !_isFlashOn;
-      });
-    } catch (e) {
-      debugPrint("Error toggling flash: $e");
-    }
-  }
-
-  Future<void> _captureAndScan() async {
+  Future<void> _startScanner() async {
     if (_isScanning) return;
 
-    XFile? capturedFile;
-    if (_isCameraInitialized && _cameraController != null) {
-      try {
-        setState(() {
-          _isScanning = true;
-        });
-        capturedFile = await _cameraController!.takePicture();
-      } catch (e) {
-        debugPrint("Error taking picture: $e");
-        if (mounted) {
-          setState(() {
-            _isScanning = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text("Error capturing photo: $e"),
-              backgroundColor: Colors.redAccent,
-            ),
-          );
-        }
-        return;
-      }
-    } else {
-      // Fallback for emulator / simulation mode if camera not fully ready
+    try {
       setState(() {
         _isScanning = true;
       });
-      Timer(const Duration(milliseconds: 2000), () {
-        if (!mounted) return;
-        setState(() {
-          _isScanning = false;
-        });
-        final fallbackNum = _selectedScanType == 'PAN'
-            ? 'ABCDE1234F'
-            : _selectedScanType == 'Driving License'
-                ? 'DL-1420220034567'
-                : '1234 5678 9012';
-        _showScanResults(null, fallbackNum);
+
+      final DocumentScanningResult result = await _documentScanner.scanDocument();
+      
+      setState(() {
+        _isScanning = false;
       });
-      return;
+
+      if (result.images.isNotEmpty) {
+        final String imagePath = result.images.first;
+        await _processScannedImage(imagePath);
+      }
+    } catch (e) {
+      setState(() {
+        _isScanning = false;
+      });
+      debugPrint("Document scanner native error, using fallback: $e");
+      // Fallback for emulator / simulation mode - show selection bottom sheet
+      _showSimulationSelector();
+    }
+  }
+
+  String _extractNameFromText(String text, String? docType) {
+    final lines = text.split('\n').map((line) => line.trim()).toList();
+    final nameCleanRegex = RegExp(r'[^a-zA-Z\s]');
+
+    final isAadhaarText = docType == 'Aadhaar' || text.toUpperCase().contains("भारत सरकार") || text.toUpperCase().contains("GOVERNMENT OF INDIA");
+
+    if (isAadhaarText) {
+      int dobIndex = -1;
+      for (int i = 0; i < lines.length; i++) {
+        final upperLine = lines[i].toUpperCase();
+        if (upperLine.contains("DOB") || upperLine.contains("BIRTH") || upperLine.contains("TARIKH") || upperLine.contains("तारीख") || upperLine.contains("तारीख़")) {
+          dobIndex = i;
+          break;
+        }
+      }
+
+      if (dobIndex != -1) {
+        for (int i = dobIndex - 1; i >= 0; i--) {
+          final line = lines[i];
+          final cleaned = line.replaceAll(nameCleanRegex, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+          final words = cleaned.split(' ');
+
+          if (words.length >= 2 && cleaned.length >= 5 && cleaned.length <= 25) {
+            final upperClean = cleaned.toUpperCase();
+            if (!upperClean.contains("ISSUED") && !upperClean.contains("AADHAAR") && !upperClean.contains("GOVT") && !upperClean.contains("INDIA") && !upperClean.contains("GOVERNMENT")) {
+              return cleaned;
+            }
+          }
+        }
+      }
     }
 
+    for (var line in lines) {
+      final upperLine = line.toUpperCase();
+      if (upperLine.contains("NAME:") || upperLine.contains("NAME ")) {
+        final parts = line.split(RegExp(r'NAME:?', caseSensitive: false));
+        if (parts.length > 1 && parts[1].trim().isNotEmpty) {
+          final candidate = parts[1].replaceAll(nameCleanRegex, '').trim();
+          if (candidate.split(' ').length >= 2) return candidate;
+        }
+      }
+      if (upperLine.contains("ELECTOR'S NAME") || upperLine.contains("ELECTORS NAME")) {
+        final parts = line.split(RegExp(r"NAME:?", caseSensitive: false));
+        if (parts.length > 1 && parts[1].trim().isNotEmpty) {
+          final candidate = parts[1].replaceAll(nameCleanRegex, '').trim();
+          if (candidate.split(' ').length >= 2) return candidate;
+        }
+      }
+      if (upperLine.contains("OWNER NAME") || upperLine.contains("OWNER'S NAME")) {
+        final parts = line.split(RegExp(r"NAME:?", caseSensitive: false));
+        if (parts.length > 1 && parts[1].trim().isNotEmpty) {
+          final candidate = parts[1].replaceAll(nameCleanRegex, '').trim();
+          if (candidate.split(' ').length >= 2) return candidate;
+        }
+      }
+    }
+
+    final excludedKeywords = [
+      'INCOME', 'TAX', 'DEPARTMENT', 'GOVT', 'INDIA', 'GOVERNMENT', 'STATE', 'ROAD', 'TRANSPORT', 
+      'MINISTRY', 'LICENCE', 'NUMBER', 'CARD', 'FATHER', 'MOTHER', 'BIRTH', 'DOB', 'DATE', 'YEAR', 
+      'MALE', 'FEMALE', 'ADDRESS', 'UNION', 'REGISTRATION', 'PASSPORT', 'VOTER', 'ELECTION', 'COMMISSION',
+      'PERMANENT', 'ACCOUNT', 'INDORE', 'DELHI', 'MUMBAI', 'BHOPAL', 'GENDER', 'SIGNATURE', 'HOLDER'
+    ];
+
+    for (var line in lines) {
+      final cleanedLine = line.replaceAll(nameCleanRegex, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (cleanedLine.isEmpty) continue;
+
+      final words = cleanedLine.split(' ');
+      if (words.length >= 2 && cleanedLine.length >= 5 && cleanedLine.length <= 25) {
+        bool isExcluded = false;
+        for (var word in words) {
+          if (excludedKeywords.contains(word.toUpperCase())) {
+            isExcluded = true;
+            break;
+          }
+        }
+        if (!isExcluded) {
+          return cleanedLine;
+        }
+      }
+    }
+
+    return "CARD HOLDER";
+  }
+
+  String _extractYOBFromText(String text) {
+    final lines = text.split('\n').map((line) => line.trim()).toList();
+    for (var line in lines) {
+      final upperLine = line.toUpperCase();
+      if (upperLine.contains("DOB") || upperLine.contains("BIRTH") || upperLine.contains("TARIKH") || upperLine.contains("तारीख") || upperLine.contains("तारीख़") || upperLine.contains("YEAR")) {
+        final dateRegex = RegExp(r'\b\d{2}/\d{2}/\d{4}\b|\b\d{4}\b');
+        final match = dateRegex.firstMatch(line);
+        if (match != null) {
+          final matchedVal = match.group(0)!;
+          if (matchedVal.contains('/')) {
+            return matchedVal.substring(matchedVal.length - 4);
+          } else {
+            return matchedVal;
+          }
+        }
+      }
+    }
+    return "1995";
+  }
+
+  String _extractGenderFromText(String text) {
+    final upperText = text.toUpperCase();
+    if (upperText.contains("FEMALE") || upperText.contains("महिला")) {
+      return "Female";
+    }
+    if (upperText.contains("MALE") || upperText.contains("पुरुष")) {
+      return "Male";
+    }
+    return "Male";
+  }
+
+  Future<void> _processScannedImage(String imagePath) async {
     try {
-      final inputImage = InputImage.fromFilePath(capturedFile.path);
+      setState(() {
+        _isScanning = true;
+      });
+
+      final inputImage = InputImage.fromFilePath(imagePath);
       final recognizedText = await _textRecognizer.processImage(inputImage);
       
       if (!mounted) return;
@@ -226,35 +201,80 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
       final text = recognizedText.text;
 
       String? verifiedIdNumber;
+      String? detectedDocType;
 
-      if (_selectedScanType == 'PAN') {
-        final panRegex = RegExp(r'\b[A-Z]{5}[0-9]{4}[A-Z]\b', caseSensitive: true);
-        final match = panRegex.firstMatch(text.toUpperCase());
-        if (match != null) {
-          verifiedIdNumber = match.group(0);
-        }
-      } else if (_selectedScanType == 'Driving License') {
+      // 1. Check PAN
+      final panRegex = RegExp(r'\b[A-Z]{5}[0-9]{4}[A-Z]\b', caseSensitive: true);
+      final panMatch = panRegex.firstMatch(text.toUpperCase());
+      if (panMatch != null) {
+        verifiedIdNumber = panMatch.group(0);
+        detectedDocType = 'PAN';
+      }
+
+      // 2. Check Driving License
+      if (verifiedIdNumber == null) {
         final dlRegex = RegExp(r'\b[A-Z]{2}[-\s]?[0-9]{2}[-\s]?[0-9]{11}\b', caseSensitive: false);
-        final match = dlRegex.firstMatch(text);
-        if (match != null) {
-          verifiedIdNumber = match.group(0);
+        final dlMatch = dlRegex.firstMatch(text);
+        if (dlMatch != null) {
+          verifiedIdNumber = dlMatch.group(0);
+          detectedDocType = 'Driving License';
         }
-      } else {
+      }
+
+      // 3. Check Passport
+      if (verifiedIdNumber == null) {
+        final passportRegex = RegExp(r'\b[A-Z][0-9]{7}\b', caseSensitive: true);
+        final passportMatch = passportRegex.firstMatch(text.toUpperCase());
+        if (passportMatch != null) {
+          verifiedIdNumber = passportMatch.group(0);
+          detectedDocType = 'Passport';
+        }
+      }
+
+      // 4. Check Voter ID
+      if (verifiedIdNumber == null) {
+        final voterRegex = RegExp(r'\b[A-Z]{3}[0-9]{7}\b', caseSensitive: true);
+        final voterMatch = voterRegex.firstMatch(text.toUpperCase());
+        if (voterMatch != null) {
+          verifiedIdNumber = voterMatch.group(0);
+          detectedDocType = 'Voter ID';
+        }
+      }
+
+      // 5. Check Vehicle RC
+      if (verifiedIdNumber == null) {
+        final rcRegex = RegExp(r'\b[A-Z]{2}[0-9]{2}[A-Z]{1,2}[0-9]{4}\b', caseSensitive: true);
+        final rcMatch = rcRegex.firstMatch(text.toUpperCase());
+        if (rcMatch != null) {
+          verifiedIdNumber = rcMatch.group(0);
+          detectedDocType = 'Vehicle RC';
+        }
+      }
+
+      // 6. Check Aadhaar
+      if (verifiedIdNumber == null) {
         final aadhaarRegex = RegExp(r'\b\d{4}\s\d{4}\s\d{4}\b|\b\d{12}\b');
-        final match = aadhaarRegex.firstMatch(text);
-        if (match != null) {
-          verifiedIdNumber = match.group(0);
+        final aadhaarMatch = aadhaarRegex.firstMatch(text);
+        if (aadhaarMatch != null) {
+          verifiedIdNumber = aadhaarMatch.group(0);
+          detectedDocType = 'Aadhaar';
         }
       }
 
       setState(() {
         _isScanning = false;
+        if (detectedDocType != null) {
+          _selectedScanType = detectedDocType;
+        }
       });
 
       if (verifiedIdNumber == null) {
-        _showVerificationFailedDialog();
+        _showVerificationFailedDialog(XFile(imagePath));
       } else {
-        _showScanResults(capturedFile.path, verifiedIdNumber);
+        final extractedName = _extractNameFromText(text, detectedDocType);
+        final extractedYOB = _extractYOBFromText(text);
+        final extractedGender = _extractGenderFromText(text);
+        _showScanResults(imagePath, verifiedIdNumber, extractedName, extractedYOB, extractedGender);
       }
     } catch (e) {
       if (mounted) {
@@ -272,7 +292,114 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
     }
   }
 
-  void _showVerificationFailedDialog() {
+  void _showSimulationSelector() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: Text(
+                  "Select Simulated Document Type",
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.fingerprint_rounded, color: AppColors.primary),
+                title: const Text("Aadhaar Card"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _simulateScan('Aadhaar');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.wallet_rounded, color: AppColors.primary),
+                title: const Text("PAN Card"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _simulateScan('PAN');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.directions_car_rounded, color: AppColors.primary),
+                title: const Text("Driving License"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _simulateScan('Driving License');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.flight_takeoff_rounded, color: AppColors.primary),
+                title: const Text("Passport"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _simulateScan('Passport');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.badge_rounded, color: AppColors.primary),
+                title: const Text("Voter ID Card"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _simulateScan('Voter ID');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.car_crash_rounded, color: AppColors.primary),
+                title: const Text("Vehicle RC"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _simulateScan('Vehicle RC');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_note_rounded, color: AppColors.primary),
+                title: const Text("Custom / Enter Manually"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showManualEntryForm();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _simulateScan(String type) {
+    setState(() {
+      _isScanning = true;
+    });
+    Timer(const Duration(milliseconds: 1500), () {
+      if (!mounted) return;
+      setState(() {
+        _isScanning = false;
+        _selectedScanType = type;
+      });
+      final fallbackNum = type == 'PAN'
+          ? 'ABCDE1234F'
+          : type == 'Driving License'
+              ? 'DL-1420220034567'
+              : type == 'Passport'
+                  ? 'Z1234567'
+                  : type == 'Voter ID'
+                      ? 'ABC1234567'
+                      : type == 'Vehicle RC'
+                          ? 'DL3CA1234'
+                          : '1234 5678 9012';
+      _showScanResults(null, fallbackNum);
+    });
+  }
+
+  void _showVerificationFailedDialog([XFile? capturedFile]) {
     showDialog(
       context: context,
       builder: (BuildContext context) {
@@ -291,9 +418,9 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                "We could not detect a valid $_selectedScanType number in the captured photo.",
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              const Text(
+                "We could not detect any valid document type (Aadhaar, PAN, DL, Passport, Voter ID, RC) in the captured photo.",
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
               ),
               const SizedBox(height: AppSpacing.md),
               const Text(
@@ -310,13 +437,82 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
               onPressed: () => Navigator.pop(context),
               child: const Text("Try Again"),
             ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _showManualEntryForm(imagePath: capturedFile?.path);
+              },
+              child: const Text("Enter Manually"),
+            ),
           ],
         );
       },
     );
   }
 
-  void _showScanResults([String? imagePath, String? verifiedIdNumber]) {
+  void _showManualEntryForm({String? imagePath}) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Container(
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface : Colors.white,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+            ),
+            padding: const EdgeInsets.all(AppSpacing.screen),
+            child: _AddDocumentForm(onSave: (title, category, filePath) {
+              final docId = DateTime.now().millisecondsSinceEpoch.toString();
+
+              final doc = {
+                'id': docId,
+                'title': title,
+                'subTitle': 'Manual Scanning Fallback',
+                'number': 'XXXX-XXXX-${docId.substring(docId.length - 4)}',
+                'category': category,
+                'colorValue': category == 'Finance'
+                    ? 0xFF34C759
+                    : category == 'Travel'
+                        ? 0xFF30B0C7
+                        : category == 'Identity'
+                            ? 0xFF5856D6
+                            : 0xFFFF9500,
+                'iconName': category == 'Finance'
+                    ? 'wallet'
+                    : category == 'Travel'
+                        ? 'car'
+                        : category == 'Identity'
+                            ? 'fingerprint'
+                            : 'badge',
+                'holder': 'Rahul Sharma',
+                'expiry': 'N/A',
+                'issueDate': 'Today',
+              };
+
+              ref.read(documentsProvider.notifier).addDocument(
+                doc,
+                localFilePath: filePath,
+                fileType: 'image',
+              );
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text("$title saved to Vault successfully!"),
+                  backgroundColor: AppColors.success,
+                ),
+              );
+            }, initialImagePath: imagePath),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showScanResults([String? imagePath, String? verifiedIdNumber, String? extractedName, String? extractedYOB, String? extractedGender]) {
     final displayId = verifiedIdNumber ?? (
       _selectedScanType == 'PAN' 
           ? 'ABCDE1234F' 
@@ -324,7 +520,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
               ? 'DL-1420220034567' 
               : 'XXXX XXXX 8921'
     );
-    final results = _getMockScanData(displayId);
+    final results = _getMockScanData(displayId, extractedName, extractedYOB, extractedGender);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -434,6 +630,8 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
                       onPressed: () {
                         final id = DateTime.now().millisecondsSinceEpoch.toString();
                         Map<String, dynamic> doc;
+                        final holderName = extractedName ?? 'Rahul Sharma';
+
                         if (_selectedScanType == 'PAN') {
                           doc = {
                             'id': id,
@@ -443,7 +641,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
                             'category': 'Finance',
                             'colorValue': 0xFF34C759,
                             'iconName': 'wallet',
-                            'holder': 'Rahul Sharma',
+                            'holder': holderName,
                             'expiry': 'N/A',
                             'issueDate': '25/08/2020',
                           };
@@ -456,9 +654,48 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
                             'category': 'Travel',
                             'colorValue': 0xFF30B0C7,
                             'iconName': 'car',
-                            'holder': 'Rahul Sharma',
+                            'holder': holderName,
                             'expiry': '15/09/2035',
                             'issueDate': '16/09/2020',
+                          };
+                        } else if (_selectedScanType == 'Passport') {
+                          doc = {
+                            'id': id,
+                            'title': 'Passport',
+                            'subTitle': 'Republic of India',
+                            'number': displayId,
+                            'category': 'Travel',
+                            'colorValue': 0xFF003366,
+                            'iconName': 'travel',
+                            'holder': holderName,
+                            'expiry': '14/08/2034',
+                            'issueDate': '15/08/2024',
+                          };
+                        } else if (_selectedScanType == 'Voter ID') {
+                          doc = {
+                            'id': id,
+                            'title': 'Voter ID Card',
+                            'subTitle': 'Election Commission of India',
+                            'number': displayId,
+                            'category': 'Identity',
+                            'colorValue': 0xFFFF9500,
+                            'iconName': 'badge',
+                            'holder': holderName,
+                            'expiry': 'N/A',
+                            'issueDate': '10/05/2016',
+                          };
+                        } else if (_selectedScanType == 'Vehicle RC') {
+                          doc = {
+                            'id': id,
+                            'title': 'Vehicle RC',
+                            'subTitle': 'Transport Department',
+                            'number': displayId,
+                            'category': 'Travel',
+                            'colorValue': 0xFF8E8E93,
+                            'iconName': 'car',
+                            'holder': holderName,
+                            'expiry': 'N/A',
+                            'issueDate': '01/01/2022',
                           };
                         } else {
                           doc = {
@@ -469,7 +706,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
                             'category': 'Identity',
                             'colorValue': 0xFF5856D6,
                             'iconName': 'fingerprint',
-                            'holder': 'Rahul Sharma',
+                            'holder': holderName,
                             'expiry': 'N/A',
                             'issueDate': '12/04/2018',
                           };
@@ -511,14 +748,17 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
     );
   }
 
-  Map<String, String> _getMockScanData([String? verifiedIdNumber]) {
+  Map<String, String> _getMockScanData([String? verifiedIdNumber, String? holderName, String? yob, String? gender]) {
     final displayId = verifiedIdNumber ?? 'XXXX XXXX 8921';
+    final name = holderName ?? 'Rahul Sharma';
+    final birthYear = yob ?? '1995';
+    final gen = gender ?? 'Male';
     switch (_selectedScanType) {
       case 'PAN':
         return {
           'Document Type': 'PAN Card',
           'Permanent Account Number': displayId,
-          'Full Name': 'Rahul Sharma',
+          'Full Name': name,
           'Father\'s Name': 'Suresh Sharma',
           'Date of Birth': '15/08/1995',
         };
@@ -526,17 +766,42 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
         return {
           'Document Type': 'Driving License',
           'License Number': displayId,
-          'Full Name': 'Rahul Sharma',
+          'Full Name': name,
           'Address': 'Sector 4, Dwarka, New Delhi',
           'Validity': '15/09/2035',
+        };
+      case 'Passport':
+        return {
+          'Document Type': 'Passport',
+          'Passport Number': displayId,
+          'Full Name': name,
+          'Nationality': 'Indian',
+          'Date of Birth': '15/08/1995',
+          'Date of Expiry': '14/08/2034',
+        };
+      case 'Voter ID':
+        return {
+          'Document Type': 'Voter ID Card',
+          'EPIC Number': displayId,
+          'Full Name': name,
+          'Father\'s Name': 'Suresh Sharma',
+          'Gender': gen,
+        };
+      case 'Vehicle RC':
+        return {
+          'Document Type': 'Registration Certificate',
+          'Registration Number': displayId,
+          'Owner Name': name,
+          'Vehicle Model': 'Maruti Swift',
+          'Fuel Type': 'Petrol',
         };
       default: // Aadhaar
         return {
           'Document Type': 'Aadhaar Card',
           'Aadhaar Number': displayId,
-          'Full Name': 'Rahul Sharma',
-          'Gender': 'Male',
-          'Year of Birth': '1995',
+          'Full Name': name,
+          'Gender': gen,
+          'Year of Birth': birthYear,
         };
     }
   }
@@ -546,15 +811,13 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final size = MediaQuery.sizeOf(context);
-    final frameWidth = size.width * 0.85;
-    final frameHeight = size.height * 0.3;
 
     return Scaffold(
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.screen),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 "ID Scanner",
@@ -566,324 +829,206 @@ class _ScannerPageState extends ConsumerState<ScannerPage> with SingleTickerProv
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                "Position any official ID inside the bounding frame.",
+                "Scan any official ID. The scanner automatically detects boundaries, crops edges, and extracts text.",
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: isDark ? const Color(0xFF94A3B8) : AppColors.textSecondary,
                 ),
               ),
-              const SizedBox(height: AppSpacing.xl),
+              const SizedBox(height: AppSpacing.huge),
 
-              // Scanner Viewfinder Area
+              // Visual scanner card
               Expanded(
                 child: Center(
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: frameWidth,
-                        height: frameHeight,
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: _isScanning ? AppColors.secondary : Colors.white24,
-                            width: 2,
-                          ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
-                          child: Stack(
-                            children: [
-                              if (_isCameraInitialized && _cameraController != null)
-                                Positioned.fill(
-                                  child: CameraPreview(_cameraController!),
-                                )
-                              else if (_isCheckingPermission)
-                                const Center(
-                                  child: CircularProgressIndicator(
-                                    color: AppColors.primary,
-                                  ),
-                                )
-                              else if (!_hasCameraPermission)
-                                Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(AppSpacing.md),
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        const Icon(
-                                          Icons.no_photography_rounded,
-                                          color: Colors.white54,
-                                          size: 40,
-                                        ),
-                                        const SizedBox(height: AppSpacing.sm),
-                                        const Text(
-                                          "Camera permission is required to scan IDs",
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                        const SizedBox(height: AppSpacing.md),
-                                        ElevatedButton(
-                                          onPressed: _checkPermissionAndInitCamera,
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: AppColors.primary,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: AppSpacing.md,
-                                              vertical: AppSpacing.sm,
-                                            ),
-                                          ),
-                                          child: const Text("Grant Permission"),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-
-                              // Viewfinder Grid Overlay
-                              GridView.builder(
-                                physics: const NeverScrollableScrollPhysics(),
-                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 3,
-                                  childAspectRatio: 1.5,
-                                ),
-                                itemCount: 9,
-                                itemBuilder: (context, index) => Container(
-                                  decoration: BoxDecoration(
-                                    border: Border.all(color: Colors.white10, width: 0.5),
-                                  ),
-                                ),
-                              ),
-                              // Live Animated Scanner Line
-                              if (_isScanning)
-                                AnimatedBuilder(
-                                  animation: _scanLineAnimation,
-                                  builder: (context, child) {
-                                    return Positioned(
-                                      top: _scanLineAnimation.value * frameHeight,
-                                      left: 0,
-                                      right: 0,
-                                      child: Container(
-                                        height: 4,
-                                        decoration: BoxDecoration(
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: AppColors.secondary.withValues(alpha: 0.8),
-                                              blurRadius: 12,
-                                              spreadRadius: 2,
-                                            )
-                                          ],
-                                          color: AppColors.secondary,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              // Scanning Overlay Text
-                              if (_isScanning)
-                                const Center(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      CircularProgressIndicator(
-                                        color: AppColors.secondary,
-                                      ),
-                                      SizedBox(height: AppSpacing.md),
-                                      Text(
-                                        "Extracting card metadata...",
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              if (!_isScanning && !_isCheckingPermission && _hasCameraPermission)
-                                Center(
-                                  child: Icon(
-                                    Icons.center_focus_weak_rounded,
-                                    color: Colors.white.withValues(alpha: 0.4),
-                                    size: 54,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                  child: Container(
+                    width: double.infinity,
+                    constraints: BoxConstraints(maxHeight: size.height * 0.35),
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.darkSurface : AppColors.surface,
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(
+                        color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
                       ),
-                      // Glowing Corner Borders
-                      _buildCorners(frameWidth, frameHeight, isDark),
-                    ],
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.05),
+                          blurRadius: 32,
+                          offset: const Offset(0, 16),
+                        )
+                      ],
+                    ),
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 80,
+                          height: 80,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.document_scanner_rounded,
+                            color: AppColors.primary,
+                            size: 40,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xl),
+                        Text(
+                          _isScanning ? "Scanner Active" : "Ready to Scan",
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          _isScanning
+                              ? "Please follow on-screen instructions."
+                              : "Click the scan button below to start.",
+                          style: TextStyle(
+                            color: isDark ? Colors.white54 : AppColors.textSecondary,
+                            fontSize: 13,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
 
-              // Viewfinder controls
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton.filledTonal(
-                    onPressed: _toggleFlash,
-                    icon: Icon(
-                      _isFlashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xxl),
-                  GestureDetector(
-                    onTap: _captureAndScan,
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.transparent,
-                        border: Border.all(
-                          color: AppColors.secondary,
-                          width: 4,
+              const SizedBox(height: AppSpacing.huge),
+
+              // Scan Action Button
+              ElevatedButton.icon(
+                onPressed: _startScanner,
+                icon: _isScanning
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
                         ),
-                      ),
-                      padding: const EdgeInsets.all(4),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _isScanning ? AppColors.secondary.withValues(alpha: 0.5) : AppColors.secondary,
-                        ),
-                      ),
-                    ),
+                      )
+                    : const Icon(Icons.qr_code_scanner_rounded),
+                label: Text(_isScanning ? "Processing..." : "Scan ID Document"),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
                   ),
-                  const SizedBox(width: AppSpacing.xxl),
-                  IconButton.filledTonal(
-                    onPressed: _toggleCamera,
-                    icon: const Icon(Icons.flip_camera_ios_rounded),
-                  ),
-                ],
+                  elevation: 0,
+                ),
               ),
               const SizedBox(height: AppSpacing.xl),
-
-              // Simulator selector
-              Center(
-                child: Column(
-                  children: [
-                    const Text(
-                      "Document Scan Target Type",
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(value: 'Aadhaar', label: Text('Aadhaar')),
-                        ButtonSegment(value: 'PAN', label: Text('PAN')),
-                        ButtonSegment(value: 'Driving License', label: Text('DL')),
-                      ],
-                      selected: {_selectedScanType},
-                      onSelectionChanged: (val) {
-                        setState(() {
-                          _selectedScanType = val.first;
-                        });
-                      },
-                      style: SegmentedButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildCorners(double width, double height, bool isDark) {
-    const double cornerSize = 24;
-    const double thickness = 4;
-    final color = _isScanning ? AppColors.secondary : AppColors.primary;
+class _AddDocumentForm extends StatefulWidget {
+  final Function(String title, String category, String? filePath) onSave;
+  final String? initialImagePath;
 
-    return SizedBox(
-      width: width + 8,
-      height: height + 8,
-      child: Stack(
+  const _AddDocumentForm({required this.onSave, this.initialImagePath});
+
+  @override
+  State<_AddDocumentForm> createState() => _AddDocumentFormState();
+}
+
+class _AddDocumentFormState extends State<_AddDocumentForm> {
+  final _formKey = GlobalKey<FormState>();
+  String _title = '';
+  String _selectedCategory = 'Identity';
+  late String? _filePath;
+
+  final List<String> _categories = ['Identity', 'Finance', 'Travel', 'Education', 'Health'];
+
+  @override
+  void initState() {
+    super.initState();
+    _filePath = widget.initialImagePath;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top Left
-          Positioned(
-            top: 0,
-            left: 0,
-            child: Container(
-              width: cornerSize,
-              height: thickness,
-              color: color,
-            ),
+          Text(
+            "Enter Document Details",
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+            textAlign: TextAlign.center,
           ),
-          Positioned(
-            top: 0,
-            left: 0,
-            child: Container(
-              width: thickness,
-              height: cornerSize,
-              color: color,
+          const SizedBox(height: AppSpacing.lg),
+          TextFormField(
+            decoration: InputDecoration(
+              labelText: "Document Title",
+              hintText: "e.g., College ID, PAN Card, Voter ID",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
+            validator: (value) {
+              if (value == null || value.trim().isEmpty) {
+                return "Please enter a title";
+              }
+              return null;
+            },
+            onSaved: (value) => _title = value ?? '',
           ),
-          // Top Right
-          Positioned(
-            top: 0,
-            right: 0,
-            child: Container(
-              width: cornerSize,
-              height: thickness,
-              color: color,
+          const SizedBox(height: AppSpacing.md),
+          DropdownButtonFormField<String>(
+            initialValue: _selectedCategory,
+            decoration: InputDecoration(
+              labelText: "Category",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
+            items: _categories.map((cat) {
+              return DropdownMenuItem(
+                value: cat,
+                child: Text(cat),
+              );
+            }).toList(),
+            onChanged: (val) {
+              if (val != null) {
+                setState(() => _selectedCategory = val);
+              }
+            },
           ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: Container(
-              width: thickness,
-              height: cornerSize,
-              color: color,
+          const SizedBox(height: AppSpacing.xl),
+          ElevatedButton(
+            onPressed: () {
+              if (_formKey.currentState?.validate() ?? false) {
+                _formKey.currentState?.save();
+                widget.onSave(_title, _selectedCategory, _filePath);
+                Navigator.pop(context);
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
+            child: const Text("Save to Vault"),
           ),
-          // Bottom Left
-          Positioned(
-            bottom: 0,
-            left: 0,
-            child: Container(
-              width: cornerSize,
-              height: thickness,
-              color: color,
-            ),
-          ),
-          Positioned(
-            bottom: 0,
-            left: 0,
-            child: Container(
-              width: thickness,
-              height: cornerSize,
-              color: color,
-            ),
-          ),
-          // Bottom Right
-          Positioned(
-            bottom: 0,
-            right: 0,
-            child: Container(
-              width: cornerSize,
-              height: thickness,
-              color: color,
-            ),
-          ),
-          Positioned(
-            bottom: 0,
-            right: 0,
-            child: Container(
-              width: thickness,
-              height: cornerSize,
-              color: color,
-            ),
-          ),
+          const SizedBox(height: AppSpacing.md),
         ],
       ),
     );
