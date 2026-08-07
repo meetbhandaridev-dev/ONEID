@@ -18,6 +18,94 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
   String _searchQuery = '';
   String _selectedCategory = 'All';
 
+  bool _isLoading = false;
+
+  Future<void> _handleRefresh() async {
+    setState(() {
+      _isLoading = true;
+    });
+    try {
+      await ref.read(documentsProvider.notifier).refreshDocuments();
+    } catch (e) {
+      debugPrint("Refresh failed: $e");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Widget _buildSkeletonLoader(bool isDark) {
+    return ListView.builder(
+      itemCount: 4,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemBuilder: (context, index) {
+        return Container(
+          margin: const EdgeInsets.only(bottom: AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurface : Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+            ),
+          ),
+          child: Row(
+            children: [
+              // Left side icon placeholder with pulse simulation
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white10 : Colors.black12,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              // Middle title and subtitle placeholders
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 120,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white10 : Colors.black12,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Container(
+                      width: 180,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white10 : Colors.black12,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Right category label placeholder
+              Container(
+                width: 50,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white10 : Colors.black12,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   List<String> get _categories => ['All', 'Identity', 'Finance', 'Travel', 'Education', 'Health'];
 
   IconData _getIconData(String? iconName) {
@@ -333,17 +421,38 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                       ),
                     ],
                   ),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: IconButton(
-                      icon: const Icon(Icons.add_rounded, color: AppColors.primary, size: 28),
-                      onPressed: () {
-                        _showAddDocumentOptions(context);
-                      },
-                    ),
+                  Row(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: IconButton(
+                          icon: _isLoading
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                                )
+                              : const Icon(Icons.refresh_rounded, color: AppColors.primary, size: 24),
+                          onPressed: _isLoading ? null : _handleRefresh,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: IconButton(
+                          icon: const Icon(Icons.add_rounded, color: AppColors.primary, size: 28),
+                          onPressed: () {
+                            _showAddDocumentOptions(context);
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -399,61 +508,62 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               ),
               const SizedBox(height: AppSpacing.lg),
 
-              // Document Cards List
               Expanded(
-                child: filteredDocuments.isEmpty
-                    ? Center(
-                        child: Text(
-                          "No documents found matching filters",
-                          style: TextStyle(color: theme.hintColor),
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: filteredDocuments.length,
-                        physics: const BouncingScrollPhysics(),
-                        itemBuilder: (context, index) {
-                          final doc = filteredDocuments[index];
-                          final color = Color(doc['colorValue'] as int? ?? 0xFF5856D6);
-                          final icon = _getIconData(doc['iconName'] as String?);
+                child: _isLoading
+                    ? _buildSkeletonLoader(isDark)
+                    : (filteredDocuments.isEmpty
+                        ? Center(
+                            child: Text(
+                              "No documents found matching filters",
+                              style: TextStyle(color: theme.hintColor),
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: filteredDocuments.length,
+                            physics: const BouncingScrollPhysics(),
+                            itemBuilder: (context, index) {
+                              final doc = filteredDocuments[index];
+                              final color = Color(doc['colorValue'] as int? ?? 0xFF5856D6);
+                              final icon = _getIconData(doc['iconName'] as String?);
 
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                            color: isDark ? AppColors.darkSurface : Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(
-                                color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
-                              ),
-                            ),
-                            child: ListTile(
-                              leading: Container(
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(12),
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                                color: isDark ? AppColors.darkSurface : Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  side: BorderSide(
+                                    color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+                                  ),
                                 ),
-                                child: Icon(icon, color: color),
-                              ),
-                              title: Text(
-                                doc['title'] ?? '',
-                                style: const TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                              subtitle: Text(doc['subTitle'] ?? ''),
-                              trailing: Text(
-                                doc['category'] ?? '',
-                                style: TextStyle(
-                                  color: color,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
+                                child: ListTile(
+                                  leading: Container(
+                                    width: 48,
+                                    height: 48,
+                                    decoration: BoxDecoration(
+                                      color: color.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Icon(icon, color: color),
+                                  ),
+                                  title: Text(
+                                    doc['title'] ?? '',
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                  subtitle: Text(doc['subTitle'] ?? ''),
+                                  trailing: Text(
+                                    doc['category'] ?? '',
+                                    style: TextStyle(
+                                      color: color,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  onTap: () => _showDocumentDetails(context, doc),
                                 ),
-                              ),
-                              onTap: () => _showDocumentDetails(context, doc),
-                            ),
-                          );
-                        },
-                      ),
+                              );
+                            },
+                          )),
               ),
             ],
           ),

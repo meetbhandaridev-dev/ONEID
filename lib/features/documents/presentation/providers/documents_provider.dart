@@ -113,6 +113,32 @@ class DocumentsNotifier extends Notifier<List<Map<String, dynamic>>> {
 
     await _loadDocuments();
   }
+
+  /// Refreshes all documents from Firestore database (linked with B2 references)
+  Future<void> refreshDocuments() async {
+    try {
+      final uid = ref.read(authProvider).user?.uid;
+      if (uid != null) {
+        final querySnapshot = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('documents')
+            .get();
+
+        // Overwrite local Hive data with Firestore sync data
+        await _dataSource.clearAll();
+        for (var doc in querySnapshot.docs) {
+          await _dataSource.saveDocument(doc.data());
+        }
+      }
+    } catch (e) {
+      debugPrint("Manual refresh Firestore sync failed: $e");
+    } finally {
+      // Reload states into provider state
+      final docs = await _dataSource.getDocuments();
+      state = docs;
+    }
+  }
 }
 
 final documentsProvider = NotifierProvider<DocumentsNotifier, List<Map<String, dynamic>>>(() {

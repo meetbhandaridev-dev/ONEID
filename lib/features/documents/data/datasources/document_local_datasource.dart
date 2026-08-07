@@ -20,7 +20,6 @@ class DocumentLocalDataSource {
 
     if (!Hive.isBoxOpen(_boxName)) {
       await Hive.openBox(_boxName);
-      await _prepopulateDefaultDocumentsIfEmpty();
     }
   }
 

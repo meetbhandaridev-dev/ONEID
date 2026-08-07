@@ -5,13 +5,14 @@ import 'package:minio/minio.dart';
 
 class B2StorageService {
   late final Minio _minio;
-  final String _bucketName = 'oneID'; // Selected bucket
+  final String _bucketName = 'oneid-app'; // Selected bucket
 
   B2StorageService() {
     _minio = Minio(
       endPoint: 's3.us-east-005.backblazeb2.com', // S3 endpoint
       accessKey: '005429d736b552b0000000001', // Your actual Key ID
-      secretKey: 'K005/gN97mWdqdzu5jrFqLlmVRppFLY', // Your actual Application Key Secret
+      secretKey:
+          'K005/gN97mWdqdzu5jrFqLlmVRppFLY', // Your actual Application Key Secret
       useSSL: true,
     );
   }
@@ -32,17 +33,14 @@ class B2StorageService {
 
       final extension = fileType == 'pdf' ? 'pdf' : 'jpg';
       final objectName = 'users/$userId/documents/$documentId/file.$extension';
-      
+
       final size = await file.length();
       final stream = file.openRead().map((chunk) => Uint8List.fromList(chunk));
 
-      debugPrint("Uploading $objectName to Backblaze B2 bucket $_bucketName...");
-      await _minio.putObject(
-        _bucketName,
-        objectName,
-        stream,
-        size: size,
+      debugPrint(
+        "Uploading $objectName to Backblaze B2 bucket $_bucketName...",
       );
+      await _minio.putObject(_bucketName, objectName, stream, size: size);
 
       debugPrint("Successfully uploaded to B2: $objectName");
       return objectName;
@@ -56,7 +54,11 @@ class B2StorageService {
   Future<String> getSecureDownloadUrl(String objectName) async {
     try {
       // Temporary URL valid for 1 hour (3600 seconds)
-      final url = await _minio.presignedGetObject(_bucketName, objectName, expires: 3600);
+      final url = await _minio.presignedGetObject(
+        _bucketName,
+        objectName,
+        expires: 3600,
+      );
       return url;
     } catch (e) {
       debugPrint("B2 Presigned URL Generation Error: $e");
