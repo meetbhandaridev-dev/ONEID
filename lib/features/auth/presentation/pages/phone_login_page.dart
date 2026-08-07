@@ -216,11 +216,11 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
                     Expanded(
                       child: GestureDetector(
                         onTap: () async {
-                          final url = Uri.parse("https://github.com/meetbhandaridev-dev/ONEID/blob/main/privacy_policy.html");
-                          if (await canLaunchUrl(url)) {
+                          final url = Uri.parse("https://meetbhandaridev-dev.github.io/ONEID/privacy_policy.html");
+                          try {
                             await launchUrl(url, mode: LaunchMode.externalApplication);
-                          } else {
-                            debugPrint("Could not launch $url");
+                          } catch (e) {
+                            debugPrint("Could not launch $url: $e");
                           }
                         },
                         child: Text.rich(
