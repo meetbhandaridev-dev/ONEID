@@ -7,9 +7,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:524470690039:android:69a45f30c34a3b05ea73f2",
+        "mobilesdk_app_id": "1:524470690039:android:49f924d356a6760eea73f2",
         "android_client_info": {
-          "package_name": "com.example.oneid"
+          "package_name": "com.oneid.app"
         }
       },
       "oauth_client": [],

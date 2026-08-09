@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:oneid/app/router/route_names.dart';
-import 'package:oneid/features/auth/presentation/pages/otp_verification_page.dart';
 import 'package:oneid/features/auth/presentation/pages/phone_login_page.dart';
 import 'package:oneid/features/documents/presentation/pages/documents_page.dart';
 import 'package:oneid/features/family/presentation/pages/family_page.dart';
@@ -14,6 +13,7 @@ import 'package:oneid/features/settings/presentation/pages/settings_page.dart';
 import 'package:oneid/features/splash/presentation/pages/splash_screen.dart';
 import 'package:oneid/features/auth/presentation/pages/pin_lock_page.dart';
 import 'package:oneid/features/auth/presentation/pages/pin_setup_page.dart';
+import 'package:oneid/features/notifications/presentation/pages/notifications_page.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -34,13 +34,6 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => const PhoneLoginPage(),
     ),
     GoRoute(
-      path: RouteNames.otp,
-      builder: (context, state) {
-        final phoneNumber = state.extra as String? ?? '';
-        return OtpVerificationPage(phoneNumber: phoneNumber);
-      },
-    ),
-    GoRoute(
       path: RouteNames.profileSetup,
       builder: (context, state) => const ProfileSetupPage(),
     ),
@@ -51,6 +44,10 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: RouteNames.pinLock,
       builder: (context, state) => const PinLockPage(),
+    ),
+    GoRoute(
+      path: RouteNames.notifications,
+      builder: (context, state) => const NotificationsPage(),
     ),
     
     // Stateful Shell Route for Bottom Navigation Bar

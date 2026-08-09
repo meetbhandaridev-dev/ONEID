@@ -1,17 +1,17 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:minio/minio.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class B2StorageService {
   late final Minio _minio;
-  final String _bucketName = 'oneid-app'; // Selected bucket
+  final String _bucketName = dotenv.get('B2_BUCKET_NAME', fallback: 'oneid-app');
 
   B2StorageService() {
     _minio = Minio(
-      endPoint: 's3.us-east-005.backblazeb2.com', // S3 endpoint
-      accessKey: '005429d736b552b0000000001', // Your actual Key ID
-      secretKey:
-          'K005/gN97mWdqdzu5jrFqLlmVRppFLY', // Your actual Application Key Secret
+      endPoint: dotenv.get('B2_ENDPOINT', fallback: 's3.us-east-005.backblazeb2.com'),
+      accessKey: dotenv.get('B2_ACCESS_KEY', fallback: '005429d736b552b0000000001'),
+      secretKey: dotenv.get('B2_SECRET_KEY', fallback: 'K005/gN97mWdqdzu5jrFqLlmVRppFLY'),
       useSSL: true,
     );
   }

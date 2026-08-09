@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Dependencies & Secrets
+node_modules/
+.env
+*service-account.json
+

@@ -101,8 +101,35 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 final uid = ref.read(authProvider).user?.uid;
                 if (uid != null) {
                   await FirebaseFirestore.instance.collection('users').doc(uid).set({
+                    'name': newName,
                     'fullName': newName,
                   }, SetOptions(merge: true));
+
+                  // Update family member 'Self' if exists
+                  try {
+                    final familyQuery = await FirebaseFirestore.instance
+                        .collection('users')
+                        .doc(uid)
+                        .collection('family')
+                        .where('relation', isEqualTo: 'Self')
+                        .limit(1)
+                        .get();
+                    if (familyQuery.docs.isNotEmpty) {
+                      String initials = "UP";
+                      final parts = newName.split(" ");
+                      if (parts.length > 1) {
+                        initials = "${parts[0][0]}${parts[1][0]}".toUpperCase();
+                      } else if (parts[0].isNotEmpty) {
+                        initials = parts[0][0].toUpperCase();
+                      }
+                      await familyQuery.docs.first.reference.update({
+                        'name': newName,
+                        'initials': initials,
+                      });
+                    }
+                  } catch (e) {
+                    debugPrint("Failed to update Self family member name: $e");
+                  }
                 }
               }
               if (dialogContext.mounted) {
@@ -249,9 +276,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       (userProfile?.data() != null && (userProfile!.data() as Map<String, dynamic>).containsKey('phoneNumber')
           ? (userProfile.data() as Map<String, dynamic>)['phoneNumber'] as String
           : "+91 98765 43210");
-    final userName = userProfile?.data() != null && (userProfile!.data() as Map<String, dynamic>).containsKey('fullName')
-        ? (userProfile.data() as Map<String, dynamic>)['fullName'] as String
-        : "Rahul Sharma";
+    final profileData = userProfile?.data() as Map<String, dynamic>?;
+    final userName = profileData?['name'] ?? profileData?['fullName'] ?? "User Profile";
 
     String displayThemeText = "System Adaptive";
     final activeTheme = ref.watch(themeModeProvider);

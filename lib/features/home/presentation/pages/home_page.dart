@@ -17,6 +17,7 @@ class HomePage extends ConsumerWidget {
     final profileAsync = ref.watch(userProfileProvider);
     final docsAsync = ref.watch(firestoreDocumentsProvider);
     final familyAsync = ref.watch(firestoreFamilyProvider);
+    final incomingInvitesAsync = ref.watch(firestoreIncomingInvitationsProvider);
     final profileData = profileAsync.value?.data() as Map<String, dynamic>?;
     final userName = profileData?['name'] ?? "User Profile";
 
@@ -70,14 +71,17 @@ class HomePage extends ConsumerWidget {
         automaticallyImplyLeading: false,
         actions: [
           IconButton(
-            icon: Badge(
-              label: const Text("1"),
-              child: Icon(Icons.notifications_outlined, color: isDark ? Colors.white : AppColors.textPrimary),
+            icon: incomingInvitesAsync.maybeWhen(
+              data: (invites) => invites.isNotEmpty
+                  ? Badge(
+                      label: Text(invites.length.toString()),
+                      child: Icon(Icons.notifications_outlined, color: isDark ? Colors.white : AppColors.textPrimary),
+                    )
+                  : Icon(Icons.notifications_outlined, color: isDark ? Colors.white : AppColors.textPrimary),
+              orElse: () => Icon(Icons.notifications_outlined, color: isDark ? Colors.white : AppColors.textPrimary),
             ),
             onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text("No new alerts")),
-              );
+              context.push(RouteNames.notifications);
             },
           ),
           const SizedBox(width: AppSpacing.sm),

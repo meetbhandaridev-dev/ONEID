@@ -8,6 +8,7 @@ import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
+import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 
 class ScannerPage extends ConsumerStatefulWidget {
   const ScannerPage({super.key});
@@ -465,32 +466,37 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
             ),
             padding: const EdgeInsets.all(AppSpacing.screen),
-            child: _AddDocumentForm(onSave: (title, category, filePath) {
+            child: _AddDocumentForm(onSave: (title, category, filePath, docNumber, expiryDate, notes) {
               final docId = DateTime.now().millisecondsSinceEpoch.toString();
+              final userProfile = ref.read(userProfileProvider).value;
+              final profileData = userProfile?.data() as Map<String, dynamic>?;
+              final currentUserName = profileData?['name'] ?? profileData?['fullName'] ?? "User Profile";
+
+              int colorVal = 0xFF007AFF; // Default to AppColors.primary (System Blue)
+              if (category == 'Finance') colorVal = 0xFF34C759;
+              else if (category == 'Travel') colorVal = 0xFF30B0C7;
+              else if (category == 'Identity') colorVal = 0xFF5856D6;
+              else if (category == 'Health') colorVal = 0xFFFF2D55;
+              else if (category == 'Education') colorVal = 0xFFFF9500;
+
+              String iconName = 'badge';
+              if (category == 'Finance') iconName = 'wallet';
+              else if (category == 'Travel') iconName = 'car';
+              else if (category == 'Identity') iconName = 'fingerprint';
+              else if (category == 'Health') iconName = 'health';
 
               final doc = {
                 'id': docId,
                 'title': title,
                 'subTitle': 'Manual Scanning Fallback',
-                'number': 'XXXX-XXXX-${docId.substring(docId.length - 4)}',
+                'number': (docNumber != null && docNumber.trim().isNotEmpty) ? docNumber.trim() : 'N/A',
                 'category': category,
-                'colorValue': category == 'Finance'
-                    ? 0xFF34C759
-                    : category == 'Travel'
-                        ? 0xFF30B0C7
-                        : category == 'Identity'
-                            ? 0xFF5856D6
-                            : 0xFFFF9500,
-                'iconName': category == 'Finance'
-                    ? 'wallet'
-                    : category == 'Travel'
-                        ? 'car'
-                        : category == 'Identity'
-                            ? 'fingerprint'
-                            : 'badge',
-                'holder': 'Rahul Sharma',
-                'expiry': 'N/A',
+                'colorValue': colorVal,
+                'iconName': iconName,
+                'holder': currentUserName,
+                'expiry': expiryDate ?? 'N/A',
                 'issueDate': 'Today',
+                'notes': notes,
               };
 
               ref.read(documentsProvider.notifier).addDocument(
@@ -520,290 +526,289 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
               ? 'DL-1420220034567' 
               : 'XXXX XXXX 8921'
     );
-    final results = _getMockScanData(displayId, extractedName, extractedYOB, extractedGender);
+    final initialName = (extractedName == null || extractedName == 'CARD HOLDER' || extractedName == 'Rahul Sharma') 
+        ? '' 
+        : extractedName;
+
+    final titleController = TextEditingController(text: _selectedScanType == 'Vehicle RC' ? 'Vehicle RC' : '$_selectedScanType Card');
+    final numberController = TextEditingController(text: displayId);
+    final notesController = TextEditingController();
+    bool hasExpiry = _selectedScanType == 'Driving License' || _selectedScanType == 'Passport';
+    String? expiryDateStr = _selectedScanType == 'Driving License' 
+        ? '15/09/2035' 
+        : (_selectedScanType == 'Passport' ? '14/08/2034' : null);
+    String selectedCategory = _selectedScanType == 'PAN' 
+        ? 'Finance' 
+        : (_selectedScanType == 'Driving License' || _selectedScanType == 'Passport' || _selectedScanType == 'Vehicle RC' ? 'Travel' : 'Identity');
+    String customCategory = '';
+
+    final List<String> categoriesList = ['Identity', 'Finance', 'Travel', 'Education', 'Health', 'Other'];
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        return Container(
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-          ),
-          padding: const EdgeInsets.all(AppSpacing.screen),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 48,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.black12,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkSurface : Colors.white,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              if (imagePath != null) ...[
-                Center(
-                  child: Container(
-                    height: 120,
-                    width: 200,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: isDark ? Colors.white24 : Colors.black12, width: 2),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.file(
-                        File(imagePath),
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              Row(
-                children: [
-                  const Icon(Icons.verified_rounded, color: AppColors.success, size: 28),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    "OCR Extraction Successful",
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                "Verify and save the extracted document parameters below.",
-                style: TextStyle(
-                  color: isDark ? Colors.white70 : AppColors.textSecondary,
-                ),
-              ),
-              const Divider(height: AppSpacing.xl),
-              ...results.entries.map((entry) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          entry.key,
-                          style: const TextStyle(
-                            color: Colors.grey,
-                            fontWeight: FontWeight.w500,
+                padding: const EdgeInsets.all(AppSpacing.screen),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 48,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: isDark ? Colors.white24 : Colors.black12,
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        Text(
-                          entry.value,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+                      if (imagePath != null) ...[
+                        Center(
+                          child: Container(
+                            height: 120,
+                            width: 200,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: isDark ? Colors.white24 : Colors.black12, width: 2),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Image.file(
+                                File(imagePath),
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      Row(
+                        children: [
+                          const Icon(Icons.verified_rounded, color: AppColors.success, size: 28),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            "OCR Extraction Verified",
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        "Verify and adjust the details before saving to your secure vault.",
+                        style: TextStyle(
+                          color: isDark ? Colors.white70 : AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const Divider(height: AppSpacing.xl),
+                      
+                      TextFormField(
+                        controller: titleController,
+                        decoration: InputDecoration(
+                          labelText: "Document Title",
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        controller: numberController,
+                        decoration: InputDecoration(
+                          labelText: "Document Number (Optional)",
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      DropdownButtonFormField<String>(
+                        value: selectedCategory,
+                        decoration: InputDecoration(
+                          labelText: "Category",
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        items: categoriesList.map((cat) {
+                          return DropdownMenuItem(value: cat, child: Text(cat));
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setModalState(() {
+                              selectedCategory = val;
+                            });
+                          }
+                        },
+                      ),
+                      if (selectedCategory == 'Other') ...[
+                        const SizedBox(height: AppSpacing.md),
+                        TextFormField(
+                          decoration: InputDecoration(
+                            labelText: "Custom Category Name",
+                            hintText: "e.g., Business, Utilities",
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                          ),
+                          onChanged: (val) {
+                            customCategory = val;
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                      SwitchListTile.adaptive(
+                        title: const Text("Has Expiry Date?", style: TextStyle(fontWeight: FontWeight.w500)),
+                        value: hasExpiry,
+                        activeColor: AppColors.primary,
+                        contentPadding: EdgeInsets.zero,
+                        onChanged: (val) {
+                          setModalState(() {
+                            hasExpiry = val;
+                            if (!val) {
+                              expiryDateStr = null;
+                            }
+                          });
+                        },
+                      ),
+                      if (hasExpiry) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        GestureDetector(
+                          onTap: () async {
+                            final DateTime? picked = await showDatePicker(
+                              context: context,
+                              initialDate: DateTime.now().add(const Duration(days: 365)),
+                              firstDate: DateTime.now(),
+                              lastDate: DateTime(2100),
+                            );
+                            if (picked != null) {
+                              setModalState(() {
+                                expiryDateStr = "${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}";
+                              });
+                            }
+                          },
+                          child: AbsorbPointer(
+                            child: TextFormField(
+                              decoration: InputDecoration(
+                                labelText: "Expiry Date",
+                                hintText: "DD/MM/YYYY",
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                                suffixIcon: const Icon(Icons.calendar_today_rounded, color: AppColors.primary),
+                              ),
+                              controller: TextEditingController(text: expiryDateStr),
+                            ),
                           ),
                         ),
                       ],
-                    ),
-                  )),
-              const SizedBox(height: AppSpacing.xxl),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        controller: notesController,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          labelText: "Notes / Remarks (Optional)",
+                          hintText: "Locker keys, password reminders...",
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
                         ),
                       ),
-                      child: const Text("Retake"),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () {
-                        final id = DateTime.now().millisecondsSinceEpoch.toString();
-                        Map<String, dynamic> doc;
-                        final holderName = extractedName ?? 'Rahul Sharma';
-
-                        if (_selectedScanType == 'PAN') {
-                          doc = {
-                            'id': id,
-                            'title': 'PAN Card',
-                            'subTitle': 'Income Tax Department',
-                            'number': displayId,
-                            'category': 'Finance',
-                            'colorValue': 0xFF34C759,
-                            'iconName': 'wallet',
-                            'holder': holderName,
-                            'expiry': 'N/A',
-                            'issueDate': '25/08/2020',
-                          };
-                        } else if (_selectedScanType == 'Driving License') {
-                          doc = {
-                            'id': id,
-                            'title': 'Driving License',
-                            'subTitle': 'Ministry of Road Transport',
-                            'number': displayId,
-                            'category': 'Travel',
-                            'colorValue': 0xFF30B0C7,
-                            'iconName': 'car',
-                            'holder': holderName,
-                            'expiry': '15/09/2035',
-                            'issueDate': '16/09/2020',
-                          };
-                        } else if (_selectedScanType == 'Passport') {
-                          doc = {
-                            'id': id,
-                            'title': 'Passport',
-                            'subTitle': 'Republic of India',
-                            'number': displayId,
-                            'category': 'Travel',
-                            'colorValue': 0xFF003366,
-                            'iconName': 'travel',
-                            'holder': holderName,
-                            'expiry': '14/08/2034',
-                            'issueDate': '15/08/2024',
-                          };
-                        } else if (_selectedScanType == 'Voter ID') {
-                          doc = {
-                            'id': id,
-                            'title': 'Voter ID Card',
-                            'subTitle': 'Election Commission of India',
-                            'number': displayId,
-                            'category': 'Identity',
-                            'colorValue': 0xFFFF9500,
-                            'iconName': 'badge',
-                            'holder': holderName,
-                            'expiry': 'N/A',
-                            'issueDate': '10/05/2016',
-                          };
-                        } else if (_selectedScanType == 'Vehicle RC') {
-                          doc = {
-                            'id': id,
-                            'title': 'Vehicle RC',
-                            'subTitle': 'Transport Department',
-                            'number': displayId,
-                            'category': 'Travel',
-                            'colorValue': 0xFF8E8E93,
-                            'iconName': 'car',
-                            'holder': holderName,
-                            'expiry': 'N/A',
-                            'issueDate': '01/01/2022',
-                          };
-                        } else {
-                          doc = {
-                            'id': id,
-                            'title': 'Aadhaar Card',
-                            'subTitle': 'Government of India',
-                            'number': displayId,
-                            'category': 'Identity',
-                            'colorValue': 0xFF5856D6,
-                            'iconName': 'fingerprint',
-                            'holder': holderName,
-                            'expiry': 'N/A',
-                            'issueDate': '12/04/2018',
-                          };
-                        }
-
-                        // Save to both Hive and Firestore
-                        ref.read(documentsProvider.notifier).addDocument(
-                          doc,
-                          localFilePath: imagePath,
-                          fileType: 'image',
-                        );
-
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text("$_selectedScanType saved to Vault successfully!"),
-                            backgroundColor: AppColors.success,
+                      const SizedBox(height: AppSpacing.xl),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.pop(context),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: const Text("Retake"),
+                            ),
                           ),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                final id = DateTime.now().millisecondsSinceEpoch.toString();
+                                final userProfile = ref.read(userProfileProvider).value;
+                                final profileData = userProfile?.data() as Map<String, dynamic>?;
+                                final currentUserName = profileData?['name'] ?? profileData?['fullName'] ?? "User Profile";
+                                final holderName = initialName.isNotEmpty ? initialName : currentUserName;
+
+                                final categoryToSave = selectedCategory == 'Other' ? (customCategory.isNotEmpty ? customCategory : 'Other') : selectedCategory;
+
+                                int colorVal = 0xFF007AFF; // Default to AppColors.primary (System Blue)
+                                if (categoryToSave == 'Finance') colorVal = 0xFF34C759;
+                                else if (categoryToSave == 'Travel') colorVal = 0xFF30B0C7;
+                                else if (categoryToSave == 'Identity') colorVal = 0xFF5856D6;
+                                else if (categoryToSave == 'Health') colorVal = 0xFFFF2D55;
+                                else if (categoryToSave == 'Education') colorVal = 0xFFFF9500;
+
+                                String iconName = 'badge';
+                                if (categoryToSave == 'Finance') iconName = 'wallet';
+                                else if (categoryToSave == 'Travel') iconName = 'car';
+                                else if (categoryToSave == 'Identity') iconName = 'fingerprint';
+                                else if (categoryToSave == 'Health') iconName = 'health';
+
+                                final doc = {
+                                  'id': id,
+                                  'title': titleController.text.trim(),
+                                  'subTitle': _selectedScanType,
+                                  'number': numberController.text.trim().isNotEmpty ? numberController.text.trim() : 'N/A',
+                                  'category': categoryToSave,
+                                  'colorValue': colorVal,
+                                  'iconName': iconName,
+                                  'holder': holderName,
+                                  'expiry': expiryDateStr ?? 'N/A',
+                                  'issueDate': 'Today',
+                                  'notes': notesController.text.trim(),
+                                };
+
+                                // Save to both Hive and Firestore
+                                ref.read(documentsProvider.notifier).addDocument(
+                                  doc,
+                                  localFilePath: imagePath,
+                                  fileType: 'image',
+                                );
+
+                                Navigator.pop(context);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text("${titleController.text.trim()} saved to Vault successfully!"),
+                                    backgroundColor: AppColors.success,
+                                  ),
+                                );
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: const Text("Save to Vault"),
+                            ),
+                          ),
+                        ],
                       ),
-                      child: const Text("Save to Vault"),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: AppSpacing.xl),
-            ],
-          ),
+            );
+          },
         );
       },
     );
-  }
-
-  Map<String, String> _getMockScanData([String? verifiedIdNumber, String? holderName, String? yob, String? gender]) {
-    final displayId = verifiedIdNumber ?? 'XXXX XXXX 8921';
-    final name = holderName ?? 'Rahul Sharma';
-    final birthYear = yob ?? '1995';
-    final gen = gender ?? 'Male';
-    switch (_selectedScanType) {
-      case 'PAN':
-        return {
-          'Document Type': 'PAN Card',
-          'Permanent Account Number': displayId,
-          'Full Name': name,
-          'Father\'s Name': 'Suresh Sharma',
-          'Date of Birth': '15/08/1995',
-        };
-      case 'Driving License':
-        return {
-          'Document Type': 'Driving License',
-          'License Number': displayId,
-          'Full Name': name,
-          'Address': 'Sector 4, Dwarka, New Delhi',
-          'Validity': '15/09/2035',
-        };
-      case 'Passport':
-        return {
-          'Document Type': 'Passport',
-          'Passport Number': displayId,
-          'Full Name': name,
-          'Nationality': 'Indian',
-          'Date of Birth': '15/08/1995',
-          'Date of Expiry': '14/08/2034',
-        };
-      case 'Voter ID':
-        return {
-          'Document Type': 'Voter ID Card',
-          'EPIC Number': displayId,
-          'Full Name': name,
-          'Father\'s Name': 'Suresh Sharma',
-          'Gender': gen,
-        };
-      case 'Vehicle RC':
-        return {
-          'Document Type': 'Registration Certificate',
-          'Registration Number': displayId,
-          'Owner Name': name,
-          'Vehicle Model': 'Maruti Swift',
-          'Fuel Type': 'Petrol',
-        };
-      default: // Aadhaar
-        return {
-          'Document Type': 'Aadhaar Card',
-          'Aadhaar Number': displayId,
-          'Full Name': name,
-          'Gender': gen,
-          'Year of Birth': birthYear,
-        };
-    }
   }
 
   @override
@@ -933,7 +938,14 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
 }
 
 class _AddDocumentForm extends StatefulWidget {
-  final Function(String title, String category, String? filePath) onSave;
+  final Function(
+    String title,
+    String category,
+    String? filePath,
+    String? docNumber,
+    String? expiryDate,
+    String? notes,
+  ) onSave;
   final String? initialImagePath;
 
   const _AddDocumentForm({required this.onSave, this.initialImagePath});
@@ -945,10 +957,15 @@ class _AddDocumentForm extends StatefulWidget {
 class _AddDocumentFormState extends State<_AddDocumentForm> {
   final _formKey = GlobalKey<FormState>();
   String _title = '';
+  String _docNumber = '';
   String _selectedCategory = 'Identity';
+  String _customCategory = '';
   late String? _filePath;
+  bool _hasExpiryDate = false;
+  String? _expiryDate;
+  String _notes = '';
 
-  final List<String> _categories = ['Identity', 'Finance', 'Travel', 'Education', 'Health'];
+  final List<String> _categories = ['Identity', 'Finance', 'Travel', 'Education', 'Health', 'Other'];
 
   @override
   void initState() {
@@ -989,6 +1006,17 @@ class _AddDocumentFormState extends State<_AddDocumentForm> {
             onSaved: (value) => _title = value ?? '',
           ),
           const SizedBox(height: AppSpacing.md),
+          TextFormField(
+            decoration: InputDecoration(
+              labelText: "Document Number (Optional)",
+              hintText: "e.g., Aadhaar No, License No, Policy No",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onSaved: (value) => _docNumber = value ?? '',
+          ),
+          const SizedBox(height: AppSpacing.md),
           DropdownButtonFormField<String>(
             initialValue: _selectedCategory,
             decoration: InputDecoration(
@@ -1009,12 +1037,96 @@ class _AddDocumentFormState extends State<_AddDocumentForm> {
               }
             },
           ),
+          if (_selectedCategory == 'Other') ...[
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              decoration: InputDecoration(
+                labelText: "Custom Category Name",
+                hintText: "e.g., Business, Utilities, Subscriptions",
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              validator: (value) {
+                if (_selectedCategory == 'Other' && (value == null || value.trim().isEmpty)) {
+                  return "Please enter a custom category name";
+                }
+                return null;
+              },
+              onSaved: (value) => _customCategory = value ?? '',
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          SwitchListTile.adaptive(
+            title: const Text("Has Expiry Date?", style: TextStyle(fontWeight: FontWeight.w500)),
+            value: _hasExpiryDate,
+            activeColor: AppColors.primary,
+            contentPadding: EdgeInsets.zero,
+            onChanged: (val) {
+              setState(() {
+                _hasExpiryDate = val;
+                if (!val) {
+                  _expiryDate = null;
+                }
+              });
+            },
+          ),
+          if (_hasExpiryDate) ...[
+            const SizedBox(height: AppSpacing.xs),
+            GestureDetector(
+              onTap: () async {
+                final DateTime? picked = await showDatePicker(
+                  context: context,
+                  initialDate: DateTime.now().add(const Duration(days: 365)),
+                  firstDate: DateTime.now(),
+                  lastDate: DateTime(2100),
+                );
+                if (picked != null) {
+                  setState(() {
+                    _expiryDate = "${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}";
+                  });
+                }
+              },
+              child: AbsorbPointer(
+                child: TextFormField(
+                  decoration: InputDecoration(
+                    labelText: "Expiry Date",
+                    hintText: "DD/MM/YYYY",
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    suffixIcon: const Icon(Icons.calendar_today_rounded, color: AppColors.primary),
+                  ),
+                  controller: TextEditingController(text: _expiryDate),
+                  validator: (value) {
+                    if (_hasExpiryDate && (value == null || value.isEmpty)) {
+                      return 'Please select an Expiry Date';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          TextFormField(
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: "Notes / Remarks (Optional)",
+              hintText: "Add any extra details, locker keys, password hints...",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onSaved: (value) => _notes = value ?? '',
+          ),
           const SizedBox(height: AppSpacing.xl),
           ElevatedButton(
             onPressed: () {
               if (_formKey.currentState?.validate() ?? false) {
                 _formKey.currentState?.save();
-                widget.onSave(_title, _selectedCategory, _filePath);
+                final categoryToSave = _selectedCategory == 'Other' ? (_customCategory.isNotEmpty ? _customCategory : 'Other') : _selectedCategory;
+                widget.onSave(_title, categoryToSave, _filePath, _docNumber, _expiryDate, _notes);
                 Navigator.pop(context);
               }
             },

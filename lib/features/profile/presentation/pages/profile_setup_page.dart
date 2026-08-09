@@ -19,6 +19,8 @@ class ProfileSetupPage extends ConsumerStatefulWidget {
 class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  final _dobController = TextEditingController();
+  String? _selectedGender;
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
 
@@ -26,6 +28,7 @@ class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _dobController.dispose();
     super.dispose();
   }
 
@@ -42,6 +45,8 @@ class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
         await FirebaseFirestore.instance.collection('users').doc(uid).set({
           'name': _nameController.text.trim(),
           'email': _emailController.text.trim(),
+          'dob': _dobController.text.trim(),
+          'gender': _selectedGender,
           'profileCompleted': true,
         }, SetOptions(merge: true));
       }
@@ -73,6 +78,10 @@ class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
+    // Retrieve verified phone number or fallback
+    final rawPhone = ref.watch(authProvider).user?.phoneNumber ?? ref.watch(authProvider).verificationId;
+    final displayPhone = (rawPhone != null && rawPhone.isNotEmpty) ? rawPhone : "Verified SIM Device";
+
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -82,7 +91,7 @@ class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(height: size.height * 0.05),
+                SizedBox(height: size.height * 0.03),
                 Text(
                   "Create Profile",
                   style: theme.textTheme.displayLarge?.copyWith(
@@ -96,65 +105,58 @@ class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
                     color: isDark ? const Color(0xFF94A3B8) : AppColors.textSecondary,
                   ),
                 ),
-                SizedBox(height: size.height * 0.05),
+                SizedBox(height: size.height * 0.04),
 
-                // Beautiful Profile Avatar Placeholder (Interactive mockup)
-                Center(
-                  child: Stack(
+                // Read-only Phone Number Card (Pre-filled detail)
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.02),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.06),
+                    ),
+                  ),
+                  child: Row(
                     children: [
-                      Container(
-                        width: 120,
-                        height: 120,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const LinearGradient(
-                            colors: [AppColors.primary, AppColors.secondary],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.3),
-                              blurRadius: 16,
-                              offset: const Offset(0, 8),
+                      const Icon(
+                        Icons.phone_iphone_rounded,
+                        color: AppColors.primary,
+                        size: 24,
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "Verified Mobile Number",
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: isDark ? Colors.white54 : AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              displayPhone,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? Colors.white : AppColors.textPrimary,
+                              ),
                             ),
                           ],
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.person_rounded,
-                            size: 64,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: Container(
-                          padding: const EdgeInsets.all(AppSpacing.xs),
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.add_photo_alternate_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
 
-                SizedBox(height: size.height * 0.05),
+                const SizedBox(height: AppSpacing.xl),
 
                 // Name input
                 CustomTextField(
                   controller: _nameController,
                   labelText: "Full Name",
-                  hintText: "Enter your full name",
+                  hintText: "Enter your full name as on ID card",
                   prefixIcon: const Icon(
                     Icons.person_outline_rounded,
                     color: AppColors.primary,
@@ -193,7 +195,77 @@ class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
                   },
                 ),
 
-                SizedBox(height: size.height * 0.06),
+                const SizedBox(height: AppSpacing.lg),
+
+                // DOB DatePicker selection input
+                GestureDetector(
+                  onTap: () async {
+                    final DateTime? picked = await showDatePicker(
+                      context: context,
+                      initialDate: DateTime(2000),
+                      firstDate: DateTime(1900),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) {
+                      setState(() {
+                        _dobController.text = "${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}";
+                      });
+                    }
+                  },
+                  child: AbsorbPointer(
+                    child: CustomTextField(
+                      controller: _dobController,
+                      labelText: "Date of Birth",
+                      hintText: "DD/MM/YYYY",
+                      prefixIcon: const Icon(
+                        Icons.calendar_today_rounded,
+                        color: AppColors.primary,
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please select your Date of Birth';
+                        }
+                        return null;
+                      },
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: AppSpacing.lg),
+
+                // Gender input dropdown form field
+                DropdownButtonFormField<String>(
+                  value: _selectedGender,
+                  decoration: InputDecoration(
+                    labelText: "Gender",
+                    prefixIcon: const Icon(
+                      Icons.people_outline_rounded,
+                      color: AppColors.primary,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  items: ['Male', 'Female', 'Other'].map((gender) {
+                    return DropdownMenuItem(
+                      value: gender,
+                      child: Text(gender),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    setState(() {
+                      _selectedGender = val;
+                    });
+                  },
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Please select your gender';
+                    }
+                    return null;
+                  },
+                ),
+
+                SizedBox(height: size.height * 0.05),
 
                 // Submit Button
                 CustomButton(
@@ -201,6 +273,7 @@ class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
                   isLoading: _isLoading,
                   onPressed: _onCompleteSetup,
                 ),
+                const SizedBox(height: AppSpacing.xl),
               ],
             ),
           ),

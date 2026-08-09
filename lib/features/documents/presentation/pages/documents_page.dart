@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shimmer/shimmer.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
@@ -40,71 +41,75 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
   }
 
   Widget _buildSkeletonLoader(bool isDark) {
-    return ListView.builder(
-      itemCount: 4,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemBuilder: (context, index) {
-        return Container(
-          margin: const EdgeInsets.only(bottom: AppSpacing.md),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+    return Shimmer.fromColors(
+      baseColor: isDark ? Colors.grey[800]! : Colors.grey[300]!,
+      highlightColor: isDark ? Colors.grey[700]! : Colors.grey[100]!,
+      child: ListView.builder(
+        itemCount: 4,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemBuilder: (context, index) {
+          return Container(
+            margin: const EdgeInsets.only(bottom: AppSpacing.md),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              // Left side icon placeholder with pulse simulation
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white10 : Colors.black12,
-                  borderRadius: BorderRadius.circular(12),
+            child: Row(
+              children: [
+                // Left side icon placeholder
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              // Middle title and subtitle placeholders
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 120,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white10 : Colors.black12,
-                        borderRadius: BorderRadius.circular(4),
+                const SizedBox(width: AppSpacing.md),
+                // Middle title and subtitle placeholders
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 120,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Container(
-                      width: 180,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white10 : Colors.black12,
-                        borderRadius: BorderRadius.circular(4),
+                      const SizedBox(height: AppSpacing.xs),
+                      Container(
+                        width: 180,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              // Right category label placeholder
-              Container(
-                width: 50,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white10 : Colors.black12,
-                  borderRadius: BorderRadius.circular(4),
+                // Right category label placeholder
+                Container(
+                  width: 50,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -293,6 +298,28 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               _buildDetailRow("Document ID / Number", doc['number'] ?? 'N/A'),
               _buildDetailRow("Issue Date", doc['issueDate'] ?? 'N/A'),
               _buildDetailRow("Expiry Date", doc['expiry'] ?? 'N/A'),
+              if (doc['notes'] != null && (doc['notes'] as String).isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                const Divider(height: AppSpacing.md),
+                const Text("Notes / Remarks", style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w500, fontSize: 12)),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.03),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    doc['notes'] as String,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: isDark ? Colors.white70 : AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.xl),
               Row(
                 children: [
@@ -682,35 +709,41 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
             ),
             padding: const EdgeInsets.all(AppSpacing.screen),
-            child: _AddDocumentForm(onSave: (title, category, filePath, assignedToUid, assignedToName) {
+            child: _AddDocumentForm(onSave: (title, category, filePath, assignedToUid, assignedToName, docNumber, expiryDate, notes) {
               final docId = DateTime.now().millisecondsSinceEpoch.toString();
               final isPdf = filePath?.toLowerCase().endsWith('.pdf') ?? false;
+
+              final userProfile = ref.read(userProfileProvider).value;
+              final profileData = userProfile?.data() as Map<String, dynamic>?;
+              final currentUserName = profileData?['name'] ?? profileData?['fullName'] ?? "User Profile";
+
+              int colorVal = 0xFF007AFF; // Default to AppColors.primary (System Blue)
+              if (category == 'Finance') colorVal = 0xFF34C759;
+              else if (category == 'Travel') colorVal = 0xFF30B0C7;
+              else if (category == 'Identity') colorVal = 0xFF5856D6;
+              else if (category == 'Health') colorVal = 0xFFFF2D55;
+              else if (category == 'Education') colorVal = 0xFFFF9500;
+
+              String iconName = 'badge';
+              if (category == 'Finance') iconName = 'wallet';
+              else if (category == 'Travel') iconName = 'car';
+              else if (category == 'Identity') iconName = 'fingerprint';
+              else if (category == 'Health') iconName = 'health';
 
               final doc = {
                 'id': docId,
                 'title': title,
                 'subTitle': filePath != null ? filePath.split(Platform.isWindows ? '\\' : '/').last : 'Manual Entry',
-                'number': 'XXXX-XXXX-${docId.substring(docId.length - 4)}',
+                'number': (docNumber != null && docNumber.trim().isNotEmpty) ? docNumber.trim() : 'N/A',
                 'category': category,
-                'colorValue': category == 'Finance'
-                    ? 0xFF34C759
-                    : category == 'Travel'
-                        ? 0xFF30B0C7
-                        : category == 'Identity'
-                            ? 0xFF5856D6
-                            : 0xFFFF9500,
-                'iconName': category == 'Finance'
-                    ? 'wallet'
-                    : category == 'Travel'
-                        ? 'car'
-                        : category == 'Identity'
-                            ? 'fingerprint'
-                            : 'badge',
-                'holder': assignedToName ?? 'Rahul Sharma',
-                'expiry': 'N/A',
+                'colorValue': colorVal,
+                'iconName': iconName,
+                'holder': assignedToName ?? currentUserName,
+                'expiry': expiryDate ?? 'N/A',
                 'issueDate': 'Today',
                 'assignedToUid': assignedToUid,
                 'assignedToName': assignedToName,
+                'notes': notes,
               };
 
               ref.read(documentsProvider.notifier).addDocument(
@@ -734,7 +767,16 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
 }
 
 class _AddDocumentForm extends ConsumerStatefulWidget {
-  final Function(String title, String category, String? filePath, String? assignedToUid, String? assignedToName) onSave;
+  final Function(
+    String title,
+    String category,
+    String? filePath,
+    String? assignedToUid,
+    String? assignedToName,
+    String? docNumber,
+    String? expiryDate,
+    String? notes,
+  ) onSave;
 
   const _AddDocumentForm({required this.onSave});
 
@@ -745,12 +787,17 @@ class _AddDocumentForm extends ConsumerStatefulWidget {
 class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
   final _formKey = GlobalKey<FormState>();
   String _title = '';
+  String _docNumber = '';
   String _selectedCategory = 'Identity';
+  String _customCategory = '';
   String? _filePath;
   String? _selectedMemberId;
   String? _selectedMemberName;
+  bool _hasExpiryDate = false;
+  String? _expiryDate;
+  String _notes = '';
 
-  final List<String> _categories = ['Identity', 'Finance', 'Travel', 'Education', 'Health'];
+  final List<String> _categories = ['Identity', 'Finance', 'Travel', 'Education', 'Health', 'Other'];
 
   Future<void> _pickFile() async {
     try {
@@ -820,6 +867,17 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
             onSaved: (value) => _title = value ?? '',
           ),
           const SizedBox(height: AppSpacing.md),
+          TextFormField(
+            decoration: InputDecoration(
+              labelText: "Document Number (Optional)",
+              hintText: "e.g., Aadhaar No, License No, Policy No",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onSaved: (value) => _docNumber = value ?? '',
+          ),
+          const SizedBox(height: AppSpacing.md),
           DropdownButtonFormField<String>(
             initialValue: _selectedCategory,
             decoration: InputDecoration(
@@ -839,6 +897,89 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
                 setState(() => _selectedCategory = val);
               }
             },
+          ),
+          if (_selectedCategory == 'Other') ...[
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              decoration: InputDecoration(
+                labelText: "Custom Category Name",
+                hintText: "e.g., Business, Utilities, Subscriptions",
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              validator: (value) {
+                if (_selectedCategory == 'Other' && (value == null || value.trim().isEmpty)) {
+                  return "Please enter a custom category name";
+                }
+                return null;
+              },
+              onSaved: (value) => _customCategory = value ?? '',
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          SwitchListTile.adaptive(
+            title: const Text("Has Expiry Date?", style: TextStyle(fontWeight: FontWeight.w500)),
+            value: _hasExpiryDate,
+            activeColor: AppColors.primary,
+            contentPadding: EdgeInsets.zero,
+            onChanged: (val) {
+              setState(() {
+                _hasExpiryDate = val;
+                if (!val) {
+                  _expiryDate = null;
+                }
+              });
+            },
+          ),
+          if (_hasExpiryDate) ...[
+            const SizedBox(height: AppSpacing.xs),
+            GestureDetector(
+              onTap: () async {
+                final DateTime? picked = await showDatePicker(
+                  context: context,
+                  initialDate: DateTime.now().add(const Duration(days: 365)),
+                  firstDate: DateTime.now(),
+                  lastDate: DateTime(2100),
+                );
+                if (picked != null) {
+                  setState(() {
+                    _expiryDate = "${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}";
+                  });
+                }
+              },
+              child: AbsorbPointer(
+                child: TextFormField(
+                  decoration: InputDecoration(
+                    labelText: "Expiry Date",
+                    hintText: "DD/MM/YYYY",
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    suffixIcon: const Icon(Icons.calendar_today_rounded, color: AppColors.primary),
+                  ),
+                  controller: TextEditingController(text: _expiryDate),
+                  validator: (value) {
+                    if (_hasExpiryDate && (value == null || value.isEmpty)) {
+                      return 'Please select an Expiry Date';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          TextFormField(
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: "Notes / Remarks (Optional)",
+              hintText: "Add any extra details, locker keys, password hints...",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onSaved: (value) => _notes = value ?? '',
           ),
           familyAsync.when(
             data: (members) {
@@ -925,7 +1066,8 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
             onPressed: () {
               if (_formKey.currentState?.validate() ?? false) {
                 _formKey.currentState?.save();
-                widget.onSave(_title, _selectedCategory, _filePath, _selectedMemberId, _selectedMemberName);
+                final categoryToSave = _selectedCategory == 'Other' ? (_customCategory.isNotEmpty ? _customCategory : 'Other') : _selectedCategory;
+                widget.onSave(_title, categoryToSave, _filePath, _selectedMemberId, _selectedMemberName, _docNumber, _expiryDate, _notes);
                 Navigator.pop(context);
               }
             },

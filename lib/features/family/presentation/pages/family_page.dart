@@ -5,6 +5,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
+import 'package:oneid/core/services/notification_service.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -27,6 +28,18 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
       final uid = ref.read(authProvider).user?.uid;
       if (uid == null) return;
 
+      final userDoc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final currentUserName = userDoc.data()?['name'] ?? userDoc.data()?['fullName'] ?? 'User Profile';
+      String selfInitials = "UP";
+      if (currentUserName != 'User Profile') {
+        final parts = currentUserName.split(" ");
+        if (parts.length > 1) {
+          selfInitials = "${parts[0][0]}${parts[1][0]}".toUpperCase();
+        } else if (parts[0].isNotEmpty) {
+          selfInitials = parts[0][0].toUpperCase();
+        }
+      }
+
       final snapshot = await FirebaseFirestore.instance
           .collection('users')
           .doc(uid)
@@ -37,10 +50,10 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
         // Pre-populate with default family members
         final defaults = [
           {
-            'name': 'Rahul Sharma',
+            'name': currentUserName,
             'relation': 'Self',
             'role': 'Owner / Admin',
-            'initials': 'RS',
+            'initials': selfInitials,
             'status': 'Fully Secured',
             'statusColorValue': AppColors.success.toARGB32(),
             'sharedDocs': 5,
@@ -104,6 +117,19 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
               .doc(uid)
               .collection('family')
               .add(member);
+        }
+      } else {
+        // If not empty, make sure the 'Self' member matches the current profile name
+        final selfDocs = snapshot.docs.where((doc) => doc.data()['relation'] == 'Self');
+        if (selfDocs.isNotEmpty) {
+          final selfDoc = selfDocs.first;
+          final selfData = selfDoc.data();
+          if ((selfData['name'] == 'Rahul Sharma' || selfData['name'] == 'User Profile' || selfData['name'] != currentUserName) && currentUserName != 'User Profile') {
+            await selfDoc.reference.update({
+              'name': currentUserName,
+              'initials': selfInitials,
+            });
+          }
         }
       }
     } catch (e) {
@@ -410,6 +436,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
     bool isSearching = false;
     String searchedName = '';
     String? linkedUid;
+    String? officialPhoneNumber;
     String? searchError;
 
     showModalBottomSheet(
@@ -529,6 +556,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                       userFound = true;
                                       searchedName = userQuery.docs.first.data()['name'] ?? 'Registered User';
                                       linkedUid = userQuery.docs.first.id;
+                                      officialPhoneNumber = userQuery.docs.first.data()['phoneNumber']?.toString();
                                       nameController.text = searchedName;
                                     } else {
                                       userFound = false;
@@ -640,6 +668,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                   userFound = false;
                                   searchedName = '';
                                   linkedUid = null;
+                                  officialPhoneNumber = null;
                                   nameController.clear();
                                   relationController.clear();
                                 });
@@ -664,7 +693,9 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                   final uid = ref.read(authProvider).user?.uid;
                                   if (uid != null) {
                                     final name = nameController.text.trim();
-                                    final phone = phoneController.text.trim();
+                                    final phone = (userFound && officialPhoneNumber != null)
+                                        ? officialPhoneNumber!
+                                        : phoneController.text.trim();
                                     String initials = "FM";
                                     if (name.isNotEmpty) {
                                       final parts = name.split(" ");
@@ -700,8 +731,8 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                       debugPrint("Failed to create root invitation document: $e");
                                     }
 
-                                    final String status = userFound ? 'Fully Secured' : 'Invite Pending';
-                                    final int statusColor = userFound ? AppColors.success.toARGB32() : AppColors.warning.toARGB32();
+                                    final String status = userFound ? 'Pending Approval' : 'Invite Pending';
+                                    final int statusColor = AppColors.warning.toARGB32();
 
                                     await FirebaseFirestore.instance
                                         .collection('users')
@@ -725,6 +756,23 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                         'health': false,
                                       },
                                     });
+
+                                    // Trigger FCM push notification to target user
+                                    if (userFound && linkedUid != null) {
+                                      try {
+                                        final targetDoc = await FirebaseFirestore.instance.collection('users').doc(linkedUid).get();
+                                        final targetToken = targetDoc.data()?['fcmToken'];
+                                        if (targetToken != null) {
+                                          await NotificationService.instance.sendPushNotification(
+                                            token: targetToken.toString(),
+                                            title: "Family Ring Request",
+                                            body: "$fromName wants to link with you as: ${relationController.text.trim()}",
+                                          );
+                                        }
+                                      } catch (e) {
+                                        debugPrint("Failed to send client-side push notification: $e");
+                                      }
+                                    }
 
                                     if (mounted) {
                                       ScaffoldMessenger.of(this.context).showSnackBar(

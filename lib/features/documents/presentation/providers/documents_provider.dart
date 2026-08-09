@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:oneid/core/services/notification_service.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:oneid/features/documents/data/datasources/document_local_datasource.dart';
 import 'package:oneid/features/documents/data/datasources/document_storage_service.dart';
@@ -13,26 +15,74 @@ final b2StorageServiceProvider = Provider((ref) => B2StorageService());
 
 class DocumentsNotifier extends Notifier<List<Map<String, dynamic>>> {
   late final DocumentLocalDataSource _dataSource;
+  StreamSubscription<QuerySnapshot>? _documentSubscription;
 
   @override
   List<Map<String, dynamic>> build() {
     _dataSource = ref.watch(documentLocalDataSourceProvider);
-    _loadDocuments();
+    
+    final uid = ref.watch(authProvider.select((state) => state.user?.uid));
+    
+    _loadDocuments(uid);
+    _listenToDocuments(uid);
+    
+    ref.onDispose(() {
+      _documentSubscription?.cancel();
+    });
+    
     return [];
   }
 
-  Future<void> _loadDocuments() async {
+  void _checkDocumentExpirations(List<Map<String, dynamic>> docs) {
+    try {
+      final now = DateTime.now();
+      for (var doc in docs) {
+        final title = doc['title']?.toString() ?? 'Document';
+        final expiryStr = doc['expiryDate']?.toString() ?? doc['validity']?.toString();
+        if (expiryStr != null && expiryStr.isNotEmpty) {
+          DateTime? expiryDate;
+          try {
+            if (expiryStr.contains('/')) {
+              final parts = expiryStr.split('/');
+              if (parts.length == 3) {
+                expiryDate = DateTime(int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
+              }
+            } else {
+              expiryDate = DateTime.tryParse(expiryStr);
+            }
+          } catch (_) {}
+
+          if (expiryDate != null) {
+            final diffDays = expiryDate.difference(now).inDays;
+            if (diffDays >= 0 && diffDays <= 30) {
+              NotificationService.instance.showExpiryAlert(
+                id: doc['id'].hashCode,
+                title: "⚠️ ONEID Expiry Warning!",
+                body: "Your document '$title' is expiring in $diffDays days (on $expiryStr)!",
+              );
+            }
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint("Failed to run document expiry alerts check: $e");
+    }
+  }
+
+  Future<void> _loadDocuments([String? uid]) async {
     // 1. Load local documents first for instant UI
     final docs = await _dataSource.getDocuments();
     state = docs;
+    _checkDocumentExpirations(docs);
+
+    final targetUid = uid ?? ref.read(authProvider).user?.uid;
 
     // 2. Fetch and sync from Firestore in background
-    try {
-      final uid = ref.read(authProvider).user?.uid;
-      if (uid != null) {
+    if (targetUid != null) {
+      try {
         final querySnapshot = await FirebaseFirestore.instance
             .collection('users')
-            .doc(uid)
+            .doc(targetUid)
             .collection('documents')
             .get();
 
@@ -44,10 +94,34 @@ class DocumentsNotifier extends Notifier<List<Map<String, dynamic>>> {
           }
           final updatedDocs = await _dataSource.getDocuments();
           state = updatedDocs;
+          _checkDocumentExpirations(updatedDocs);
         }
+      } catch (e) {
+        debugPrint("Firestore initial fetch failed: $e");
       }
-    } catch (e) {
-      debugPrint("Firestore sync failed: $e");
+    }
+  }
+
+  void _listenToDocuments(String? uid) {
+    _documentSubscription?.cancel();
+    if (uid != null) {
+      _documentSubscription = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('documents')
+          .snapshots()
+          .listen((snapshot) async {
+            // Sync Firestore state with Hive local vault real-time
+            await _dataSource.clearAll();
+            for (var doc in snapshot.docs) {
+              await _dataSource.saveDocument(doc.data());
+            }
+            final updatedDocs = await _dataSource.getDocuments();
+            state = updatedDocs;
+            _checkDocumentExpirations(updatedDocs);
+          }, onError: (e) {
+            debugPrint("Firestore documents stream failed: $e");
+          });
     }
   }
 

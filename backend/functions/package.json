@@ -1,0 +1,13 @@
+{
+  "name": "oneid-notification-server",
+  "description": "24/7 Render Express server for ONEID Push Notifications",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "firebase-admin": "^12.7.0"
+  },
+  "private": true
+}

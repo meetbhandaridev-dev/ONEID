@@ -30,17 +30,17 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDjh6Oo49kKY5OIPV5q8usDLC1ae3L3KaY',
-    appId: '1:524470690039:android:69a45f30c34a3b05ea73f2',
+    appId: '1:524470690039:android:49f924d356a6760eea73f2',
     messagingSenderId: '524470690039',
     projectId: 'oneid-d6720',
     storageBucket: 'oneid-d6720.firebasestorage.app',
   );
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyDEq-NszfbZ0Muh6Uwiu1XHAlWnCmCA4Yo',
-    appId: '1:524470690039:ios:05ec6c8f9f3c935fea73f2',
+    appId: '1:524470690039:ios:37e20bebfd6ec5a7ea73f2',
     messagingSenderId: '524470690039',
     projectId: 'oneid-d6720',
     storageBucket: 'oneid-d6720.firebasestorage.app',
-    iosBundleId: 'com.example.oneid',
+    iosBundleId: 'com.oneid.app',
   );
 }

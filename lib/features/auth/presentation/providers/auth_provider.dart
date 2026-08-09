@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -66,107 +65,84 @@ class AuthNotifier extends Notifier<AuthState> {
     );
   }
 
-  Future<String?> sendOtp(String phoneNumber, {
-    required Function(String code) onCodeAutoRetrieval,
-    required Function(String error) onError,
-  }) async {
-    state = state.copyWith(isLoading: true, errorMessage: null, codeSent: false);
-
+  Future<bool> directSimLogin(String phoneNumber) async {
+    state = state.copyWith(isLoading: true, errorMessage: null, verificationId: phoneNumber);
     try {
-      // 1. Generate a random 6-digit OTP locally
-      final random = Random();
-      final otpCode = (100000 + random.nextInt(900000)).toString();
+      debugPrint("Direct SIM Verification: Attempting direct login...");
+      final userCredential = await _auth.signInAnonymously();
+      final user = userCredential.user;
 
-      // 2. Save the locally generated OTP in state and mark code sent
-      state = state.copyWith(
-        verificationId: phoneNumber,
-        generatedOtp: otpCode,
-        isLoading: false,
-        codeSent: true,
-      );
-      return otpCode;
-    } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: e.toString(),
-      );
-      onError(e.toString());
-      return null;
-    }
-  }
-
-  Future<bool> verifyOtp(String smsCode) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
-
-    if (state.verificationId == null) {
-      state = state.copyWith(errorMessage: "No verification phone number found.");
-      return false;
-    }
-
-    try {
-      // Allow verification if entered code matches our locally generated code OR matches dummy sandbox code
-      final isLocalMatch = smsCode == state.generatedOtp;
-      final isSandboxMatch = (state.verificationId == "+919999999999" && smsCode == "123456");
-
-      if (isLocalMatch || isSandboxMatch) {
-        // Sign in anonymously in Firebase Auth (Real-time attempt)
-        debugPrint("Firebase: Attempting real anonymous sign in...");
-        final userCredential = await _auth.signInAnonymously();
-        final user = userCredential.user;
-
-        if (user != null) {
-          // Check if this phone number is already registered to another user profile
-          final phone = state.verificationId!;
+      if (user != null) {
+        // Check if this phone number is already registered to another user profile (with 1.5s timeout)
+        final phone = phoneNumber;
+        bool isAlreadyRegistered = false;
+        try {
           final userQuery = await _firestore.collection('users')
               .where('phoneNumber', isEqualTo: phone)
               .limit(1)
-              .get();
-
+              .get()
+              .timeout(const Duration(milliseconds: 1500));
           if (userQuery.docs.isNotEmpty) {
             final existingUid = userQuery.docs.first.id;
             if (existingUid != user.uid) {
-              await _auth.signOut();
-              state = state.copyWith(
-                isLoading: false,
-                errorMessage: "This phone number is already registered on another account.",
-              );
-              return false;
+              isAlreadyRegistered = true;
             }
           }
+        } catch (e) {
+          debugPrint("Firestore registration verification timed out or bypassed: $e");
+        }
 
-          // Record authenticated user in Cloud Firestore (Real-time attempt)
-          debugPrint("Firestore: Attempting real user record write...");
-          await _firestore.collection('users').doc(user.uid).set({
-            'phoneNumber': phone,
-            'createdAt': FieldValue.serverTimestamp(),
-            'lastLogin': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-
-          state = state.copyWith(
-            user: user,
-            isAuthenticated: true,
-            isLoading: false,
-          );
-          return true;
-        } else {
+        if (isAlreadyRegistered) {
+          await _auth.signOut();
           state = state.copyWith(
             isLoading: false,
-            errorMessage: "Firebase: Returned an empty session user.",
+            errorMessage: "This phone number is already registered on another account.",
           );
           return false;
         }
+
+        // Check if this user's profile is already completed in Firestore
+        bool isNew = true;
+        try {
+          final userDoc = await _firestore.collection('users').doc(user.uid).get()
+              .timeout(const Duration(milliseconds: 1500));
+          if (userDoc.exists && userDoc.data()?['profileCompleted'] == true) {
+            isNew = false;
+          }
+        } catch (e) {
+          debugPrint("Failed to check profile completion status: $e");
+        }
+
+        // Record authenticated user in Cloud Firestore (with 1.5s timeout)
+        try {
+          await _firestore.collection('users').doc(user.uid).set({
+            'phoneNumber': phone,
+            'lastLogin': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true)).timeout(const Duration(milliseconds: 1500));
+        } catch (e) {
+          debugPrint("Firestore write timed out, continuing with offline session: $e");
+        }
+
+        state = state.copyWith(
+          user: user,
+          isAuthenticated: true,
+          isLoading: false,
+          isNewUser: isNew,
+        );
+        return true;
       } else {
         state = state.copyWith(
+          user: null,
+          isAuthenticated: false,
           isLoading: false,
-          errorMessage: "Invalid OTP code entered.",
         );
         return false;
       }
     } catch (e) {
-      debugPrint("Firebase/Firestore real-time verification error: $e");
+      debugPrint("Direct SIM verification error: $e");
       state = state.copyWith(
         isLoading: false,
-        errorMessage: "Firebase/Firestore Error: ${e.toString()}",
+        errorMessage: "Direct SIM Error: ${e.toString()}",
       );
       return false;
     }
