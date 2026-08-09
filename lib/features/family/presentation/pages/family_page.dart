@@ -46,7 +46,22 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
           .collection('family')
           .get();
 
-      if (snapshot.docs.isEmpty) {
+      // Automatically purge any legacy mock family data from database
+      for (var doc in snapshot.docs) {
+        final name = doc.data()['name']?.toString() ?? '';
+        if (name == 'Priya Sharma' || name == 'Amit Sharma' || name == 'Rahul Sharma') {
+          await doc.reference.delete();
+        }
+      }
+
+      // Fetch fresh snapshot after cleanup
+      final cleanSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('family')
+          .get();
+
+      if (cleanSnapshot.docs.isEmpty) {
         // Pre-populate with default family members (Only Self initially)
         final defaults = [
           {
