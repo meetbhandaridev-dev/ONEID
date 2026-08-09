@@ -999,10 +999,12 @@ class _AddDocumentFormState extends State<_AddDocumentForm> {
   Widget build(BuildContext context) {
     return Form(
       key: _formKey,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           Text(
             "Enter Document Details",
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -1165,6 +1167,7 @@ class _AddDocumentFormState extends State<_AddDocumentForm> {
           const SizedBox(height: AppSpacing.md),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 }

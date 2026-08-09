@@ -9,6 +9,7 @@ import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/core/widgets/custom_button.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:oneid/core/utils/responsive_helper.dart';
 
 class PhoneLoginPage extends ConsumerStatefulWidget {
   const PhoneLoginPage({super.key});
@@ -256,6 +257,8 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
     }
 
     // Active SIM Found Screen
+    final resp = ResponsiveHelper(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -263,7 +266,7 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
           "Device Bound Verification",
           style: theme.textTheme.displayLarge?.copyWith(
             fontWeight: FontWeight.w900,
-            fontSize: 28,
+            fontSize: resp.scaleText(28, min: 22, max: 32),
             letterSpacing: -0.5,
           ),
         ),
@@ -273,13 +276,14 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
           style: theme.textTheme.bodyLarge?.copyWith(
             color: isDark ? const Color(0xFF94A3B8) : AppColors.textSecondary,
             height: 1.4,
+            fontSize: resp.scaleText(14, min: 12, max: 16),
           ),
         ),
-        SizedBox(height: size.height * 0.05),
+        SizedBox(height: resp.scaleHeight(32, min: 16, max: 48)),
 
         // SIM Card Card View
         Container(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: EdgeInsets.all(resp.scaleWidth(AppSpacing.lg, min: 12, max: 20)),
           decoration: BoxDecoration(
             color: AppColors.primary.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(24),
@@ -329,7 +333,7 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
             ],
           ),
         ),
-        SizedBox(height: size.height * 0.04),
+        SizedBox(height: resp.scaleHeight(24, min: 12, max: 36)),
 
         // Privacy Checkbox
         Row(
@@ -390,7 +394,7 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
           ),
         ],
 
-        SizedBox(height: size.height * 0.05),
+        SizedBox(height: resp.scaleHeight(32, min: 16, max: 48)),
 
         // Verify and Login Button
         CustomButton(

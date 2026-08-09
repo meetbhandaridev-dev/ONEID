@@ -196,8 +196,10 @@ class HomePage extends ConsumerWidget {
                       style: TextStyle(color: Colors.white70, fontSize: 13),
                     ),
                     const Divider(color: Colors.white24, height: AppSpacing.xl),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.sm,
+                      alignment: WrapAlignment.spaceBetween,
                       children: [
                         _buildBadgeStatus(Icons.fingerprint_rounded, "Biometrics", true),
                         _buildBadgeStatus(Icons.sync_rounded, "Cloud Sync", true),
