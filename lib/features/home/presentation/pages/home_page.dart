@@ -6,6 +6,8 @@ import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 
+import 'package:oneid/core/providers/connectivity_provider.dart';
+
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
@@ -13,6 +15,7 @@ class HomePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isOffline = ref.watch(isOfflineProvider);
 
     final profileAsync = ref.watch(userProfileProvider);
     final docsAsync = ref.watch(firestoreDocumentsProvider);
@@ -94,6 +97,34 @@ class HomePage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (isOffline) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                  margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.cloud_off_rounded, color: AppColors.warning, size: 18),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          "Offline Mode • Local Vault Cache",
+                          style: TextStyle(
+                            color: isDark ? Colors.orangeAccent : AppColors.warning,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               // Security Hub Dashboard Card
               Container(
                 width: double.infinity,

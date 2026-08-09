@@ -7,7 +7,8 @@ import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
-
+import 'package:oneid/core/providers/connectivity_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 class DocumentsPage extends ConsumerStatefulWidget {
   const DocumentsPage({super.key});
@@ -343,11 +344,14 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.verified_user_rounded),
-                      label: const Text("Verify NFC"),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _showShareQrDialog(context, doc);
+                      },
+                      icon: const Icon(Icons.qr_code_2_rounded),
+                      label: const Text("Share QR"),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: AppColors.success,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
@@ -358,11 +362,128 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                   ),
                 ],
               ),
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.verified_user_rounded),
+                  label: const Text("Verify NFC Connection"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(height: AppSpacing.xl),
             ],
           ),
         );
       },
+    );
+  }
+
+  void _showShareQrDialog(BuildContext context, Map<String, dynamic> doc) {
+    final String shareUrl = "https://oneid-secure-vault.firebaseapp.com/shared/doc?id=${doc['id']}&holder=${Uri.encodeComponent(doc['holder'] ?? 'Owner')}&title=${Uri.encodeComponent(doc['title'] ?? 'Document')}&num=${Uri.encodeComponent(doc['number'] ?? 'N/A')}";
+    final String qrImageUrl = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${Uri.encodeComponent(shareUrl)}";
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "Secure Share QR",
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.pop(dialogContext),
+                  ),
+                ],
+              ),
+              const Divider(),
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Image.network(
+                  qrImageUrl,
+                  width: 200,
+                  height: 200,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return const SizedBox(
+                      width: 200,
+                      height: 200,
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  },
+                  errorBuilder: (context, error, stackTrace) => const SizedBox(
+                    width: 200,
+                    height: 200,
+                    child: Center(
+                      child: Icon(Icons.broken_image_rounded, size: 48, color: Colors.grey),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              const Text(
+                "Scan to view secure card copy",
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                "Valid for temporary verification checks. Keep secure.",
+                style: TextStyle(color: Colors.grey, fontSize: 11),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    // ignore: deprecated_member_use
+                    Share.share("Scan QR Code to access secure copy of ${doc['title']}: $shareUrl");
+                  },
+                  icon: const Icon(Icons.share_rounded),
+                  label: const Text("Share Link Directly"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -430,6 +551,8 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
       return matchesCategory && matchesSearch && matchesFamily;
     }).toList();
 
+    final isOffline = ref.watch(isOfflineProvider);
+
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -437,6 +560,34 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (isOffline) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                  margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.cloud_off_rounded, color: AppColors.warning, size: 18),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          "Offline Mode • Local Vault Cache",
+                          style: TextStyle(
+                            color: isDark ? Colors.orangeAccent : AppColors.warning,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [

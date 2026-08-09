@@ -1,17 +1,22 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:oneid/app/router/route_names.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/app/theme/theme_provider.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:oneid/core/services/biometric_service.dart';
+import 'package:oneid/features/documents/data/datasources/document_local_datasource.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -147,6 +152,49 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _exportBackup() async {
+    try {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => const Center(child: CircularProgressIndicator()),
+      );
+
+      final localSource = DocumentLocalDataSource();
+      final docs = await localSource.getDocuments();
+
+      if (!mounted) return;
+      Navigator.pop(context); // Dismiss loading spinner
+
+      if (docs.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("No documents in vault to backup.")),
+        );
+        return;
+      }
+
+      // Convert to JSON string
+      final jsonString = jsonEncode(docs);
+
+      // Get temporary directory
+      final tempDir = await getTemporaryDirectory();
+      final file = File('${tempDir.path}/ONEID_vault_backup.json');
+      await file.writeAsString(jsonString);
+
+      // Share file
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: 'ONEID Secure Vault Backup',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Backup failed: $e")),
+        );
+      }
+    }
   }
 
   void _showSyncDialog() {
@@ -439,6 +487,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 subtitle: "View local hardware storage keys",
                 trailing: const Icon(Icons.chevron_right_rounded, color: Colors.grey),
                 onTap: _showEncryptionKeysDialog,
+              ),
+              _buildSettingItem(
+                icon: Icons.backup_outlined,
+                title: "Export Local Backup",
+                subtitle: "Save secure copy of your local vault documents",
+                trailing: const Icon(Icons.share_outlined, color: Colors.grey),
+                onTap: _exportBackup,
               ),
               const SizedBox(height: AppSpacing.lg),
 
