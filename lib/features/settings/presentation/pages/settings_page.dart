@@ -11,6 +11,7 @@ import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/app/theme/theme_provider.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
+import 'package:oneid/core/services/biometric_service.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -33,9 +34,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Future<void> _loadPreferences() async {
     try {
+      final enabled = await BiometricService.instance.isBiometricLockEnabled();
       final prefs = await SharedPreferences.getInstance();
       setState(() {
-        _biometricsEnabled = prefs.getBool('biometrics_enabled') ?? true;
+        _biometricsEnabled = enabled;
         _autoLockEnabled = prefs.getBool('auto_lock_enabled') ?? false;
         _notificationsEnabled = prefs.getBool('notifications_enabled') ?? true;
         _lastSyncTime = prefs.getString('last_sync_time') ?? "Today, 11:45 AM";
@@ -45,8 +47,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Future<void> _setPreference(String key, bool val) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(key, val);
+      if (key == 'biometrics_enabled') {
+        await BiometricService.instance.setBiometricLockEnabled(val);
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(key, val);
+      }
     } catch (_) {}
   }
 
@@ -391,16 +397,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               const SizedBox(height: AppSpacing.lg),
 
               _buildSectionHeader("Security Settings"),
-              _buildSettingSwitch(
-                icon: Icons.fingerprint_rounded,
-                title: "Biometric Authentication",
-                subtitle: "Use Face ID / Touch ID to unlock vault",
-                value: _biometricsEnabled,
-                onChanged: (val) {
-                  setState(() => _biometricsEnabled = val);
-                  _setPreference('biometrics_enabled', val);
-                },
-              ),
+                _buildSettingSwitch(
+                  icon: Icons.fingerprint_rounded,
+                  title: "Biometric Authentication",
+                  subtitle: "Use Face ID / Touch ID to unlock vault",
+                  value: _biometricsEnabled,
+                  onChanged: (val) async {
+                    if (val) {
+                      final available = await BiometricService.instance.isBiometricsAvailable;
+                      if (!context.mounted) return;
+                      if (!available) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text("Biometrics not supported or not configured on this device."),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                        return;
+                      }
+                      final authenticated = await BiometricService.instance.authenticate();
+                      if (!context.mounted) return;
+                      if (!authenticated) return;
+                    }
+                    setState(() => _biometricsEnabled = val);
+                    await _setPreference('biometrics_enabled', val);
+                  },
+                ),
               _buildSettingSwitch(
                 icon: Icons.timer_outlined,
                 title: "Auto-Lock Vault",

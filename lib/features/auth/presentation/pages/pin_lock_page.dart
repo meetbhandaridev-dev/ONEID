@@ -4,6 +4,7 @@ import 'package:oneid/app/router/route_names.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:oneid/core/services/biometric_service.dart';
 
 class PinLockPage extends StatefulWidget {
   const PinLockPage({super.key});
@@ -28,6 +29,15 @@ class _PinLockPageState extends State<PinLockPage> {
     setState(() {
       _savedPin = prefs.getString('security_pin');
     });
+
+    // Automatically trigger biometric unlock on launch if enabled
+    final isBioEnabled = await BiometricService.instance.isBiometricLockEnabled();
+    if (isBioEnabled) {
+      final authenticated = await BiometricService.instance.authenticate();
+      if (authenticated && mounted) {
+        context.go(RouteNames.home);
+      }
+    }
   }
 
   void _onKeyPress(String val) {
@@ -185,7 +195,7 @@ class _PinLockPageState extends State<PinLockPage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            const SizedBox(width: 72, height: 72), // Empty placeholder
+            _buildBiometricTriggerButton(isDark),
             _buildKeyButton("0", isDark),
             _buildBackspaceButton(isDark),
           ],
@@ -240,6 +250,45 @@ class _PinLockPageState extends State<PinLockPage> {
           size: 26,
         ),
       ),
+    );
+  }
+
+  Widget _buildBiometricTriggerButton(bool isDark) {
+    return FutureBuilder<bool>(
+      future: BiometricService.instance.isBiometricLockEnabled(),
+      builder: (context, snapshot) {
+        final isEnabled = snapshot.data == true;
+        if (!isEnabled) {
+          return const SizedBox(width: 72, height: 72);
+        }
+
+        return GestureDetector(
+          onTap: () async {
+            final authenticated = await BiometricService.instance.authenticate();
+            if (!context.mounted) return;
+            if (authenticated) {
+              context.go(RouteNames.home);
+            }
+          },
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface : Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.fingerprint_rounded,
+              color: AppColors.primary,
+              size: 32,
+            ),
+          ),
+        );
+      },
     );
   }
 }
