@@ -5,6 +5,7 @@ import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:oneid/core/services/biometric_service.dart';
+import 'package:oneid/core/utils/responsive_helper.dart';
 
 class PinLockPage extends StatefulWidget {
   const PinLockPage({super.key});
@@ -205,11 +206,15 @@ class _PinLockPageState extends State<PinLockPage> {
   }
 
   Widget _buildKeyButton(String label, bool isDark) {
+    final resp = ResponsiveHelper(context);
+    final buttonSize = resp.scaleWidth(72, min: 54, max: 76);
+    final buttonTextSize = resp.scaleText(26, min: 20, max: 30);
+
     return GestureDetector(
       onTap: () => _onKeyPress(label),
       child: Container(
-        width: 72,
-        height: 72,
+        width: buttonSize,
+        height: buttonSize,
         decoration: BoxDecoration(
           color: isDark ? AppColors.darkSurface : Colors.white,
           shape: BoxShape.circle,
@@ -227,8 +232,8 @@ class _PinLockPageState extends State<PinLockPage> {
         alignment: Alignment.center,
         child: Text(
           label,
-          style: const TextStyle(
-            fontSize: 26,
+          style: TextStyle(
+            fontSize: buttonTextSize,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -237,17 +242,20 @@ class _PinLockPageState extends State<PinLockPage> {
   }
 
   Widget _buildBackspaceButton(bool isDark) {
+    final resp = ResponsiveHelper(context);
+    final buttonSize = resp.scaleWidth(72, min: 54, max: 76);
+
     return GestureDetector(
       onTap: _onBackspace,
       child: Container(
-        width: 72,
-        height: 72,
+        width: buttonSize,
+        height: buttonSize,
         color: Colors.transparent,
         alignment: Alignment.center,
         child: Icon(
           Icons.backspace_outlined,
           color: isDark ? Colors.white70 : Colors.black87,
-          size: 26,
+          size: resp.scaleWidth(26, min: 20, max: 28),
         ),
       ),
     );
@@ -258,8 +266,11 @@ class _PinLockPageState extends State<PinLockPage> {
       future: BiometricService.instance.isBiometricLockEnabled(),
       builder: (context, snapshot) {
         final isEnabled = snapshot.data == true;
+        final resp = ResponsiveHelper(context);
+        final buttonSize = resp.scaleWidth(72, min: 54, max: 76);
+
         if (!isEnabled) {
-          return const SizedBox(width: 72, height: 72);
+          return SizedBox(width: buttonSize, height: buttonSize);
         }
 
         return GestureDetector(
@@ -271,8 +282,8 @@ class _PinLockPageState extends State<PinLockPage> {
             }
           },
           child: Container(
-            width: 72,
-            height: 72,
+            width: buttonSize,
+            height: buttonSize,
             decoration: BoxDecoration(
               color: isDark ? AppColors.darkSurface : Colors.white,
               shape: BoxShape.circle,
@@ -281,10 +292,10 @@ class _PinLockPageState extends State<PinLockPage> {
               ),
             ),
             alignment: Alignment.center,
-            child: const Icon(
+            child: Icon(
               Icons.fingerprint_rounded,
               color: AppColors.primary,
-              size: 32,
+              size: resp.scaleWidth(32, min: 24, max: 34),
             ),
           ),
         );
