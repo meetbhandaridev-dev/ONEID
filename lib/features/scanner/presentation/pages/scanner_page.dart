@@ -473,17 +473,28 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
               final currentUserName = profileData?['name'] ?? profileData?['fullName'] ?? "User Profile";
 
               int colorVal = 0xFF007AFF; // Default to AppColors.primary (System Blue)
-              if (category == 'Finance') colorVal = 0xFF34C759;
-              else if (category == 'Travel') colorVal = 0xFF30B0C7;
-              else if (category == 'Identity') colorVal = 0xFF5856D6;
-              else if (category == 'Health') colorVal = 0xFFFF2D55;
-              else if (category == 'Education') colorVal = 0xFFFF9500;
+              if (category == 'Finance') {
+                colorVal = 0xFF34C759;
+              } else if (category == 'Travel') {
+                colorVal = 0xFF30B0C7;
+              } else if (category == 'Identity') {
+                colorVal = 0xFF5856D6;
+              } else if (category == 'Health') {
+                colorVal = 0xFFFF2D55;
+              } else if (category == 'Education') {
+                colorVal = 0xFFFF9500;
+              }
 
               String iconName = 'badge';
-              if (category == 'Finance') iconName = 'wallet';
-              else if (category == 'Travel') iconName = 'car';
-              else if (category == 'Identity') iconName = 'fingerprint';
-              else if (category == 'Health') iconName = 'health';
+              if (category == 'Finance') {
+                iconName = 'wallet';
+              } else if (category == 'Travel') {
+                iconName = 'car';
+              } else if (category == 'Identity') {
+                iconName = 'fingerprint';
+              } else if (category == 'Health') {
+                iconName = 'health';
+              }
 
               final doc = {
                 'id': docId,
@@ -635,7 +646,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       DropdownButtonFormField<String>(
-                        value: selectedCategory,
+                        initialValue: selectedCategory,
                         decoration: InputDecoration(
                           labelText: "Category",
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
@@ -668,7 +679,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
                       SwitchListTile.adaptive(
                         title: const Text("Has Expiry Date?", style: TextStyle(fontWeight: FontWeight.w500)),
                         value: hasExpiry,
-                        activeColor: AppColors.primary,
+                        activeTrackColor: AppColors.primary,
                         contentPadding: EdgeInsets.zero,
                         onChanged: (val) {
                           setModalState(() {
@@ -746,17 +757,28 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
                                 final categoryToSave = selectedCategory == 'Other' ? (customCategory.isNotEmpty ? customCategory : 'Other') : selectedCategory;
 
                                 int colorVal = 0xFF007AFF; // Default to AppColors.primary (System Blue)
-                                if (categoryToSave == 'Finance') colorVal = 0xFF34C759;
-                                else if (categoryToSave == 'Travel') colorVal = 0xFF30B0C7;
-                                else if (categoryToSave == 'Identity') colorVal = 0xFF5856D6;
-                                else if (categoryToSave == 'Health') colorVal = 0xFFFF2D55;
-                                else if (categoryToSave == 'Education') colorVal = 0xFFFF9500;
+                                if (categoryToSave == 'Finance') {
+                                  colorVal = 0xFF34C759;
+                                } else if (categoryToSave == 'Travel') {
+                                  colorVal = 0xFF30B0C7;
+                                } else if (categoryToSave == 'Identity') {
+                                  colorVal = 0xFF5856D6;
+                                } else if (categoryToSave == 'Health') {
+                                  colorVal = 0xFFFF2D55;
+                                } else if (categoryToSave == 'Education') {
+                                  colorVal = 0xFFFF9500;
+                                }
 
                                 String iconName = 'badge';
-                                if (categoryToSave == 'Finance') iconName = 'wallet';
-                                else if (categoryToSave == 'Travel') iconName = 'car';
-                                else if (categoryToSave == 'Identity') iconName = 'fingerprint';
-                                else if (categoryToSave == 'Health') iconName = 'health';
+                                if (categoryToSave == 'Finance') {
+                                  iconName = 'wallet';
+                                } else if (categoryToSave == 'Travel') {
+                                  iconName = 'car';
+                                } else if (categoryToSave == 'Identity') {
+                                  iconName = 'fingerprint';
+                                } else if (categoryToSave == 'Health') {
+                                  iconName = 'health';
+                                }
 
                                 final doc = {
                                   'id': id,
@@ -1060,7 +1082,7 @@ class _AddDocumentFormState extends State<_AddDocumentForm> {
           SwitchListTile.adaptive(
             title: const Text("Has Expiry Date?", style: TextStyle(fontWeight: FontWeight.w500)),
             value: _hasExpiryDate,
-            activeColor: AppColors.primary,
+            activeTrackColor: AppColors.primary,
             contentPadding: EdgeInsets.zero,
             onChanged: (val) {
               setState(() {

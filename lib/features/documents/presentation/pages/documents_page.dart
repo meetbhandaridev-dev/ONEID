@@ -718,17 +718,28 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               final currentUserName = profileData?['name'] ?? profileData?['fullName'] ?? "User Profile";
 
               int colorVal = 0xFF007AFF; // Default to AppColors.primary (System Blue)
-              if (category == 'Finance') colorVal = 0xFF34C759;
-              else if (category == 'Travel') colorVal = 0xFF30B0C7;
-              else if (category == 'Identity') colorVal = 0xFF5856D6;
-              else if (category == 'Health') colorVal = 0xFFFF2D55;
-              else if (category == 'Education') colorVal = 0xFFFF9500;
+              if (category == 'Finance') {
+                colorVal = 0xFF34C759;
+              } else if (category == 'Travel') {
+                colorVal = 0xFF30B0C7;
+              } else if (category == 'Identity') {
+                colorVal = 0xFF5856D6;
+              } else if (category == 'Health') {
+                colorVal = 0xFFFF2D55;
+              } else if (category == 'Education') {
+                colorVal = 0xFFFF9500;
+              }
 
               String iconName = 'badge';
-              if (category == 'Finance') iconName = 'wallet';
-              else if (category == 'Travel') iconName = 'car';
-              else if (category == 'Identity') iconName = 'fingerprint';
-              else if (category == 'Health') iconName = 'health';
+              if (category == 'Finance') {
+                iconName = 'wallet';
+              } else if (category == 'Travel') {
+                iconName = 'car';
+              } else if (category == 'Identity') {
+                iconName = 'fingerprint';
+              } else if (category == 'Health') {
+                iconName = 'health';
+              }
 
               final doc = {
                 'id': docId,
@@ -921,7 +932,7 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
           SwitchListTile.adaptive(
             title: const Text("Has Expiry Date?", style: TextStyle(fontWeight: FontWeight.w500)),
             value: _hasExpiryDate,
-            activeColor: AppColors.primary,
+            activeTrackColor: AppColors.primary,
             contentPadding: EdgeInsets.zero,
             onChanged: (val) {
               setState(() {

@@ -235,7 +235,7 @@ class _ProfileSetupPageState extends ConsumerState<ProfileSetupPage> {
 
                 // Gender input dropdown form field
                 DropdownButtonFormField<String>(
-                  value: _selectedGender,
+                  initialValue: _selectedGender,
                   decoration: InputDecoration(
                     labelText: "Gender",
                     prefixIcon: const Icon(
