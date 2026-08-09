@@ -47,7 +47,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
           .get();
 
       if (snapshot.docs.isEmpty) {
-        // Pre-populate with default family members
+        // Pre-populate with default family members (Only Self initially)
         final defaults = [
           {
             'name': currentUserName,
@@ -56,57 +56,12 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
             'initials': selfInitials,
             'status': 'Fully Secured',
             'statusColorValue': AppColors.success.toARGB32(),
-            'sharedDocs': 5,
+            'sharedDocs': 0,
             'permissions': {
               'aadhaar': true,
               'pan': true,
               'dl': true,
               'health': true,
-            },
-          },
-          {
-            'name': 'Priya Sharma',
-            'relation': 'Wife',
-            'role': 'Co-Owner',
-            'initials': 'PS',
-            'status': 'Fully Secured',
-            'statusColorValue': AppColors.success.toARGB32(),
-            'sharedDocs': 3,
-            'permissions': {
-              'aadhaar': true,
-              'pan': true,
-              'dl': false,
-              'health': true,
-            },
-          },
-          {
-            'name': 'Amit Sharma',
-            'relation': 'Son',
-            'role': 'Member',
-            'initials': 'AS',
-            'status': 'Secured',
-            'statusColorValue': AppColors.success.toARGB32(),
-            'sharedDocs': 2,
-            'permissions': {
-              'aadhaar': true,
-              'pan': true,
-              'dl': false,
-              'health': false,
-            },
-          },
-          {
-            'name': 'Sneha Sharma',
-            'relation': 'Mother',
-            'role': 'Member',
-            'initials': 'SS',
-            'status': 'Invite Pending',
-            'statusColorValue': AppColors.warning.toARGB32(),
-            'sharedDocs': 0,
-            'permissions': {
-              'aadhaar': false,
-              'pan': false,
-              'dl': false,
-              'health': false,
             },
           },
         ];
@@ -1176,10 +1131,76 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                       );
                     }
 
+                    final showBanner = members.length == 1 && members[0]['relation'] == 'Self';
+
                     return ListView.builder(
-                      itemCount: members.length,
+                      itemCount: showBanner ? 2 : members.length,
                       physics: const BouncingScrollPhysics(),
                       itemBuilder: (context, index) {
+                        if (showBanner && index == 1) {
+                          return Container(
+                            margin: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.lg),
+                            padding: const EdgeInsets.all(AppSpacing.lg),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.05),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: AppColors.primary.withValues(alpha: 0.15),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(AppSpacing.md),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary.withValues(alpha: 0.1),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.group_add_rounded,
+                                    color: AppColors.primary,
+                                    size: 32,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                                Text(
+                                  "Build Your Family Ring",
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  "Share documents securely with your family members and track permissions in real-time.",
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white70 : AppColors.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: AppSpacing.lg),
+                                ElevatedButton.icon(
+                                  onPressed: () => _showAddMemberSheet(context),
+                                  icon: const Icon(Icons.add, size: 18),
+                                  label: const Text("Add Family Member"),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    elevation: 0,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+
                         final member = members[index];
                         final statusColor = Color(member['statusColorValue'] as int? ?? AppColors.success.toARGB32());
 
