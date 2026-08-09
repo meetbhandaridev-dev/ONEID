@@ -151,10 +151,12 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
             borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
           ),
           padding: const EdgeInsets.all(AppSpacing.screen),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               Center(
                 child: Container(
                   width: 48,
@@ -382,7 +384,8 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               const SizedBox(height: AppSpacing.xl),
             ],
           ),
-        );
+        ),
+      );
       },
     );
   }

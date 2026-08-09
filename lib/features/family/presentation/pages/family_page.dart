@@ -118,10 +118,12 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
               ),
               padding: const EdgeInsets.all(AppSpacing.screen),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                   Center(
                     child: Container(
                       width: 48,
@@ -322,8 +324,9 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                   const SizedBox(height: AppSpacing.xl),
                 ],
               ),
-            );
-          },
+            ),
+          );
+        },
         );
       },
     );
@@ -412,10 +415,12 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
                 ),
                 padding: const EdgeInsets.all(AppSpacing.screen),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                     Center(
                       child: Container(
                         width: 48,
@@ -762,8 +767,9 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                   ],
                 ),
               ),
-            );
-          },
+            ),
+          );
+        },
         );
       },
     );
