@@ -7,6 +7,7 @@ import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 
 import 'package:oneid/core/providers/connectivity_provider.dart';
+import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
@@ -21,6 +22,74 @@ class HomePage extends ConsumerWidget {
     final docsAsync = ref.watch(firestoreDocumentsProvider);
     final familyAsync = ref.watch(firestoreFamilyProvider);
     final incomingInvitesAsync = ref.watch(firestoreIncomingInvitationsProvider);
+    final allDocs = ref.watch(documentsProvider);
+
+    // Compute documents expiring soon (within 30 days)
+    final now = DateTime.now();
+    final expiringSoonDocs = allDocs.where((doc) {
+      final expiryStr = doc['expiry']?.toString();
+      if (expiryStr == null || expiryStr == 'N/A' || expiryStr.isEmpty) return false;
+      try {
+        final parts = expiryStr.split('/');
+        if (parts.length == 3) {
+          final expiryDate = DateTime(
+            int.parse(parts[2]),
+            int.parse(parts[1]),
+            int.parse(parts[0]),
+          );
+          final difference = expiryDate.difference(now).inDays;
+          return difference >= 0 && difference <= 30;
+        }
+      } catch (e) {
+        debugPrint("Error parsing expiry date: $e");
+      }
+      return false;
+    }).toList();
+
+    int minDaysRemaining = 999;
+    for (var doc in expiringSoonDocs) {
+      final expiryStr = doc['expiry']?.toString();
+      if (expiryStr != null) {
+        try {
+          final parts = expiryStr.split('/');
+          if (parts.length == 3) {
+            final expiryDate = DateTime(
+              int.parse(parts[2]),
+              int.parse(parts[1]),
+              int.parse(parts[0]),
+            );
+            final difference = expiryDate.difference(now).inDays;
+            if (difference < minDaysRemaining && difference >= 0) {
+              minDaysRemaining = difference;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    Color bannerBgColor = Colors.yellow.withValues(alpha: 0.1);
+    Color bannerBorderColor = Colors.yellow.withValues(alpha: 0.3);
+    Color bannerTextColor = isDark ? Colors.yellowAccent : const Color(0xFF856404);
+    IconData bannerIcon = Icons.info_outline_rounded;
+    String alertTitle = "Document Expiry Warning";
+    String alertBody = "${expiringSoonDocs.length} ${expiringSoonDocs.length == 1 ? 'document is' : 'documents are'} expiring within 30 days.";
+
+    if (minDaysRemaining <= 7) {
+      bannerBgColor = Colors.red.withValues(alpha: 0.1);
+      bannerBorderColor = Colors.red.withValues(alpha: 0.3);
+      bannerTextColor = Colors.redAccent;
+      bannerIcon = Icons.error_outline_rounded;
+      alertTitle = "🚨 Urgent Expiry Alert!";
+      alertBody = "Critical: Document expiring in $minDaysRemaining days! Renew immediately.";
+    } else if (minDaysRemaining <= 15) {
+      bannerBgColor = Colors.orange.withValues(alpha: 0.1);
+      bannerBorderColor = Colors.orange.withValues(alpha: 0.3);
+      bannerTextColor = isDark ? Colors.orangeAccent : const Color(0xFFD35400);
+      bannerIcon = Icons.warning_amber_rounded;
+      alertTitle = "⚠️ Critical Expiry Alert!";
+      alertBody = "Warning: Document expiring in $minDaysRemaining days. Plan renewal.";
+    }
+
     final profileData = profileAsync.value?.data() as Map<String, dynamic>?;
     final userName = profileData?['name'] ?? "User Profile";
 
@@ -34,6 +103,15 @@ class HomePage extends ConsumerWidget {
         initials = parts[0][0].toUpperCase();
       }
     }
+
+    // Dynamic Security Score calculation
+    int secureScore = 75;
+    if (!isOffline) secureScore += 15;
+    if (allDocs.isNotEmpty) secureScore += 10;
+
+    final securityMsg = isOffline 
+        ? "Device offline • Local cache locked" 
+        : "Hardware security keys locked & sync active";
 
     return Scaffold(
       appBar: AppBar(
@@ -125,6 +203,53 @@ class HomePage extends ConsumerWidget {
                   ),
                 ),
               ],
+              if (expiringSoonDocs.isNotEmpty) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: bannerBgColor,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: bannerBorderColor),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(bannerIcon, color: bannerTextColor, size: 24),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              alertTitle,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: bannerTextColor,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              alertBody,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isDark ? Colors.white70 : AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          // Switches tab to Vault
+                          DefaultTabController.of(context).animateTo(1);
+                        },
+                        child: const Text("View", style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               // Security Hub Dashboard Card
               Container(
                 width: double.infinity,
@@ -181,9 +306,9 @@ class HomePage extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    const Text(
-                      "98% Secure Score",
-                      style: TextStyle(
+                    Text(
+                      "$secureScore% Secure Score",
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 26,
                         fontWeight: FontWeight.w900,
@@ -191,9 +316,9 @@ class HomePage extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    const Text(
-                      "Hardware security keys locked & sync active",
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    Text(
+                      securityMsg,
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
                     ),
                     const Divider(color: Colors.white24, height: AppSpacing.xl),
                     Wrap(
@@ -202,7 +327,7 @@ class HomePage extends ConsumerWidget {
                       alignment: WrapAlignment.spaceBetween,
                       children: [
                         _buildBadgeStatus(Icons.fingerprint_rounded, "Biometrics", true),
-                        _buildBadgeStatus(Icons.sync_rounded, "Cloud Sync", true),
+                        _buildBadgeStatus(Icons.sync_rounded, "Cloud Sync", !isOffline),
                         _buildBadgeStatus(Icons.security_rounded, "Threats: 0", true),
                       ],
                     ),

@@ -166,6 +166,25 @@ class DocumentsNotifier extends Notifier<List<Map<String, dynamic>>> {
     await _loadDocuments();
   }
 
+  Future<void> updateDocument(String id, Map<String, dynamic> updatedDoc) async {
+    try {
+      final uid = ref.read(authProvider).user?.uid;
+      if (uid != null) {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .collection('documents')
+            .doc(id)
+            .set(updatedDoc, SetOptions(merge: true));
+      }
+    } catch (e) {
+      debugPrint("Failed to update document in Firestore: $e");
+    }
+
+    await _dataSource.saveDocument(updatedDoc);
+    await _loadDocuments();
+  }
+
   Future<void> deleteDocument(String id) async {
     // Delete locally
     await _dataSource.deleteDocument(id);

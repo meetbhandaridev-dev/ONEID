@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -124,12 +125,14 @@
             main {
                 padding: 1.5rem;
             }
+
             body {
                 padding: 1rem 0.5rem;
             }
         }
     </style>
 </head>
+
 <body>
     <div class="container">
         <header>
@@ -140,35 +143,56 @@
         <main>
             <h1>Privacy Policy</h1>
             <p>Last updated: <span class="highlight">August 07, 2026</span></p>
-            <p>This Privacy Policy describes our policies and procedures on the collection, use, and disclosure of your information when you use the <span class="highlight">ONEID</span> mobile application and tells you about your privacy rights and how the law protects you.</p>
+            <p>This Privacy Policy describes our policies and procedures on the collection, use, and disclosure of your
+                information when you use the <span class="highlight">ONEID</span> mobile application and tells you about
+                your privacy rights and how the law protects you.</p>
 
             <h2>1. Information We Collect</h2>
-            <p>While using our Application, we may ask you to provide us with certain personally identifiable information that can be used to contact or identify you. This includes:</p>
+            <p>While using our Application, we may ask you to provide us with certain personally identifiable
+                information that can be used to contact or identify you. This includes:</p>
             <ul>
-                <li><span class="highlight">Phone Number</span>: Used to authenticate your account securely via OTP verification and link your vault.</li>
-                <li><span class="highlight">Profile Name and Email</span>: Used for profile identification within your synced Family Ring.</li>
-                <li><span class="highlight">Documents & Metadata</span>: Documents you scan or upload (Aadhaar, PAN, DL, Health records) are kept securely in your local database and backup up using fully secure Firestore rules.</li>
+                <li><span class="highlight">Phone Number & SIM Binding</span>: Used to authenticate your account
+                    securely via direct SIM card hardware binding to verify your identity on this device (no SMS OTP
+                    required).</li>
+                <li><span class="highlight">Profile Name and Email</span>: Used for profile identification within your
+                    synced Family Ring.</li>
+                <li><span class="highlight">Documents & Metadata</span>: Documents you scan or upload (Aadhaar, PAN, DL,
+                    Health records) are kept securely in your local database and backup up using fully secure Firestore
+                    rules.</li>
             </ul>
 
             <h2>2. Hardware & System Permissions</h2>
             <p>To provide all identity vault functionalities, our app requires the following device permissions:</p>
             <ul>
-                <li><span class="highlight">Camera Permission</span>: Used to scan physical documents and IDs directly from the app.</li>
-                <li><span class="highlight">Storage Permission</span>: Used to import existing PDF/images or export/save documents locally on your device.</li>
-                <li><span class="highlight">Notification Permission</span>: Used to alert you in real-time when a family member sends an invitation request or access parameter changes.</li>
+                <li><span class="highlight">Camera Permission</span>: Used to scan physical documents and IDs directly
+                    from the app.</li>
+                <li><span class="highlight">Storage & Share Permissions</span>: Used to import PDF/images, save
+                    documents locally, or export secure JSON backups.</li>
+                <li><span class="highlight">Notification Permission</span>: Used to alert you in real-time when a family
+                    member sends an invitation request or access parameters change.</li>
+                <li><span class="highlight">Biometric Hardware Access</span>: Used locally to secure your vault using
+                    Face ID or Fingerprint recognition. Biometric data is never transmitted outside your physical
+                    device.</li>
+                <li><span class="highlight">Network Connectivity State</span>: Used to detect offline state and switch
+                    to local encrypted cache mode safely.</li>
             </ul>
 
-            <h2>3. Security & Data Protection</h2>
-            <p>We prioritize the security of your documents and data. All information is guarded under strict authentication locks. We employ decentralized access constraints where other users (including family members) cannot read your vault uploads unless you explicitly grant them permissions inside the Family Ring configuration.</p>
+            <h2>3. Security, Caching & Data Protection</h2>
+            <p>We prioritize the security of your documents and data. All local data is cached in a secured database box
+                encrypted using native Keystore keys. We employ decentralized access constraints where other users
+                cannot read your vault uploads unless you explicitly grant them permission. Manual backups generated by
+                the user are saved as local secure JSON objects and shared strictly under the user's manual command.</p>
 
             <h2>4. Data Deletion Policy</h2>
-            <p>You have full control over your data. You can delete your personal documents, revoke family access permissions, or completely request account deletion at any time by contacting our support team or deleting your profile directly from the Settings tab in the application.</p>
+            <p>You have full control over your data. You can delete your personal documents, revoke family access
+                permissions, or completely request account deletion at any time by contacting our support team or
+                deleting your profile directly from the Settings tab in the application.</p>
 
             <h2>5. Contact Us</h2>
             <p>If you have any questions or complaints regarding this Privacy Policy, you can reach out to us:</p>
             <ul>
-                <li>By Email: <span class="highlight">support@oneid.security</span></li>
-                <li>Website: <span class="highlight">https://oneid.security</span></li>
+                <li>By Email: <span class="highlight">meetbhandaridev@gmail.com</span></li>
+
             </ul>
         </main>
 
@@ -177,4 +201,5 @@
         </footer>
     </div>
 </body>
+
 </html>

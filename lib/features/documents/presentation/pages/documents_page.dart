@@ -2,13 +2,14 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shimmer/shimmer.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:oneid/core/providers/connectivity_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:oneid/core/widgets/skeleton_loader.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class DocumentsPage extends ConsumerStatefulWidget {
   const DocumentsPage({super.key});
@@ -42,75 +43,44 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
   }
 
   Widget _buildSkeletonLoader(bool isDark) {
-    return Shimmer.fromColors(
-      baseColor: isDark ? Colors.grey[800]! : Colors.grey[300]!,
-      highlightColor: isDark ? Colors.grey[700]! : Colors.grey[100]!,
-      child: ListView.builder(
-        itemCount: 4,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemBuilder: (context, index) {
-          return Container(
-            margin: const EdgeInsets.only(bottom: AppSpacing.md),
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+    return ListView.builder(
+      itemCount: 4,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemBuilder: (context, index) {
+        return Container(
+          margin: const EdgeInsets.only(bottom: AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurface : Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+            ),
+          ),
+          child: Row(
+            children: [
+              // Left side icon placeholder
+              const SkeletonLoader(width: 48, height: 48, borderRadius: 12),
+              const SizedBox(width: AppSpacing.md),
+              // Middle title and subtitle placeholders
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SkeletonLoader(width: 120, height: 16),
+                    SizedBox(height: AppSpacing.xs),
+                    SkeletonLoader(width: 180, height: 12),
+                  ],
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                // Left side icon placeholder
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                // Middle title and subtitle placeholders
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 120,
-                        height: 16,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Container(
-                        width: 180,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // Right category label placeholder
-                Container(
-                  width: 50,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+              const SizedBox(width: AppSpacing.md),
+              // Right category label placeholder
+              const SkeletonLoader(width: 50, height: 12, borderRadius: 4),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -367,6 +337,66 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               const SizedBox(height: AppSpacing.md),
               SizedBox(
                 width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _downloadDocumentFile(context, doc);
+                  },
+                  icon: const Icon(Icons.download_rounded, color: AppColors.primary),
+                  label: const Text("Download to Device", style: TextStyle(color: AppColors.primary)),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.primary),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ),
+              if (doc['expiry'] != null && doc['expiry'] != 'N/A') ...[
+                const SizedBox(height: AppSpacing.md),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _syncExpiryToCalendar(doc);
+                    },
+                    icon: const Icon(Icons.calendar_month_rounded, color: AppColors.primary),
+                    label: const Text("Sync Expiry to Calendar", style: TextStyle(color: AppColors.primary)),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppColors.primary),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _showEditDocumentForm(context, doc);
+                  },
+                  icon: const Icon(Icons.edit_rounded),
+                  label: const Text("Edit Card Details"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.verified_user_rounded),
@@ -391,102 +421,294 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
   }
 
   void _showShareQrDialog(BuildContext context, Map<String, dynamic> doc) {
-    final String shareUrl = "https://oneid-secure-vault.firebaseapp.com/shared/doc?id=${doc['id']}&holder=${Uri.encodeComponent(doc['holder'] ?? 'Owner')}&title=${Uri.encodeComponent(doc['title'] ?? 'Document')}&num=${Uri.encodeComponent(doc['number'] ?? 'N/A')}";
-    final String qrImageUrl = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${Uri.encodeComponent(shareUrl)}";
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    String selectedDuration = "10 Mins";
+    final durations = ["10 Mins", "1 Hour", "24 Hours", "Unlimited"];
 
     showDialog(
       context: context,
-      builder: (dialogContext) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          int? expirationSeconds;
+          final now = DateTime.now();
+          if (selectedDuration == "10 Mins") {
+            expirationSeconds = now.add(const Duration(minutes: 10)).millisecondsSinceEpoch ~/ 1000;
+          } else if (selectedDuration == "1 Hour") {
+            expirationSeconds = now.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000;
+          } else if (selectedDuration == "24 Hours") {
+            expirationSeconds = now.add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000;
+          }
+
+          final String expiresPart = expirationSeconds != null ? "&expiresAt=$expirationSeconds" : "";
+          final String shareUrl = "https://oneid-secure-vault.firebaseapp.com/shared/doc?id=${doc['id']}&holder=${Uri.encodeComponent(doc['holder'] ?? 'Owner')}&title=${Uri.encodeComponent(doc['title'] ?? 'Document')}&num=${Uri.encodeComponent(doc['number'] ?? 'N/A')}&watermark=true$expiresPart";
+          final String qrImageUrl = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${Uri.encodeComponent(shareUrl)}";
+
+          return Dialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    "Secure Share QR",
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        "Secure Share QR",
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => Navigator.pop(dialogContext),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.pop(dialogContext),
+                  const Divider(),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text("Access Limit:", style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
+                      DropdownButton<String>(
+                        value: selectedDuration,
+                        underline: const SizedBox(),
+                        icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                        items: durations.map((d) {
+                          return DropdownMenuItem(value: d, child: Text(d, style: const TextStyle(fontSize: 13)));
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setDialogState(() {
+                              selectedDuration = val;
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Image.network(
+                      qrImageUrl,
+                      width: 200,
+                      height: 200,
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+                        return const SizedBox(
+                          width: 200,
+                          height: 200,
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      },
+                      errorBuilder: (context, error, stackTrace) => const SizedBox(
+                        width: 200,
+                        height: 200,
+                        child: Center(
+                          child: Icon(Icons.broken_image_rounded, size: 48, color: Colors.grey),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  const Text(
+                    "Scan to view secure card copy",
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    selectedDuration == "Unlimited" 
+                        ? "Valid for permanent verification. Discouraged for security."
+                        : "Will automatically self-destruct after $selectedDuration.",
+                    style: const TextStyle(color: Colors.grey, fontSize: 11),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    "Watermarked anti-copy protection active.",
+                    style: TextStyle(color: AppColors.success, fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        // ignore: deprecated_member_use
+                        Share.share("Scan QR Code to access secure copy of ${doc['title']}: $shareUrl");
+                      },
+                      icon: const Icon(Icons.share_rounded),
+                      label: const Text("Share Link Directly"),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
                   ),
                 ],
               ),
-              const Divider(),
-              const SizedBox(height: AppSpacing.md),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Image.network(
-                  qrImageUrl,
-                  width: 200,
-                  height: 200,
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) return child;
-                    return const SizedBox(
-                      width: 200,
-                      height: 200,
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  },
-                  errorBuilder: (context, error, stackTrace) => const SizedBox(
-                    width: 200,
-                    height: 200,
-                    child: Center(
-                      child: Icon(Icons.broken_image_rounded, size: 48, color: Colors.grey),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              const Text(
-                "Scan to view secure card copy",
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                "Valid for temporary verification checks. Keep secure.",
-                style: TextStyle(color: Colors.grey, fontSize: 11),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    // ignore: deprecated_member_use
-                    Share.share("Scan QR Code to access secure copy of ${doc['title']}: $shareUrl");
-                  },
-                  icon: const Icon(Icons.share_rounded),
-                  label: const Text("Share Link Directly"),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
+    );
+  }
+
+  Future<void> _downloadDocumentFile(BuildContext context, Map<String, dynamic> doc) async {
+    try {
+      final String? localPath = doc['localFilePath'] as String?;
+      final String? cloudUrl = doc['cloudFileUrl'] as String?;
+      
+      File? sourceFile;
+
+      if (localPath != null && File(localPath).existsSync()) {
+        sourceFile = File(localPath);
+      } else if (cloudUrl != null && cloudUrl.isNotEmpty) {
+        final tempDir = Directory.systemTemp;
+        final tempFile = File("${tempDir.path}/temp_${DateTime.now().millisecondsSinceEpoch}_${doc['title'].toString().replaceAll(RegExp(r'\s+'), '_')}.jpg");
+        
+        final client = HttpClient();
+        final request = await client.getUrl(Uri.parse(cloudUrl));
+        final response = await request.close();
+        if (response.statusCode == 200) {
+          final bytes = await response.fold<List<int>>([], (p, e) => p..addAll(e));
+          await tempFile.writeAsBytes(bytes);
+          sourceFile = tempFile;
+        }
+      }
+
+      if (sourceFile == null || !sourceFile.existsSync()) {
+        throw Exception("No valid document file found to download.");
+      }
+
+      Directory? downloadsDir;
+      if (Platform.isAndroid) {
+        downloadsDir = Directory('/storage/emulated/0/Download');
+        if (!downloadsDir.existsSync()) {
+          downloadsDir = Directory('/sdcard/Download');
+        }
+      } else if (Platform.isWindows) {
+        final home = Platform.environment['USERPROFILE'];
+        if (home != null) {
+          downloadsDir = Directory("$home\\Downloads");
+        }
+      }
+
+      if (downloadsDir == null || !downloadsDir.existsSync()) {
+        throw Exception("Could not locate public Downloads folder.");
+      }
+
+      final fileName = "${doc['title'].toString().replaceAll(RegExp(r'[^\w\s\-]'), '_')}_${DateTime.now().millisecondsSinceEpoch}.${sourceFile.path.split('.').last}";
+      final destFile = File("${downloadsDir.path}/$fileName");
+      
+      await sourceFile.copy(destFile.path);
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Document saved to Downloads: $fileName"),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Failed to download document: ${e.toString().contains('permission') ? 'Storage permission denied' : 'Something went wrong. Please try again.'}"),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _syncExpiryToCalendar(Map<String, dynamic> doc) async {
+    try {
+      final title = doc['title'] ?? 'Document';
+      final expiryStr = doc['expiry']?.toString();
+      if (expiryStr == null || expiryStr == 'N/A' || expiryStr.isEmpty) return;
+
+      final parts = expiryStr.split('/');
+      if (parts.length != 3) return;
+
+      final day = parts[0].padLeft(2, '0');
+      final month = parts[1].padLeft(2, '0');
+      final year = parts[2];
+
+      final calendarDate = "$year$month${day}T090000Z";
+
+      final String calendarUrl = "https://www.google.com/calendar/render"
+          "?action=TEMPLATE"
+          "&text=${Uri.encodeComponent('ONEID Expiry Alert: $title')}"
+          "&dates=$calendarDate/$calendarDate"
+          "&details=${Uri.encodeComponent('Reminder from ONEID App: Your secure document \'$title\' is expiring today! Please open ONEID to update or renew it.')}";
+
+      final url = Uri.parse(calendarUrl);
+      if (await canLaunchUrl(url)) {
+        await launchUrl(url, mode: LaunchMode.externalApplication);
+      }
+    } catch (e) {
+      debugPrint("Failed to launch calendar sync link: $e");
+    }
+  }
+
+  void _showEditDocumentForm(BuildContext context, Map<String, dynamic> doc) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Container(
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface : Colors.white,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+            ),
+            padding: const EdgeInsets.all(AppSpacing.screen),
+            child: _AddDocumentForm(
+              initialDoc: doc,
+              onSave: (title, category, filePath, assignedToUid, assignedToName, docNumber, expiryDate, notes) {
+                final updatedDoc = {
+                  ...doc,
+                  'title': title,
+                  'category': category,
+                  'localFilePath': filePath ?? doc['localFilePath'],
+                  'assignedToUid': assignedToUid,
+                  'assignedToName': assignedToName,
+                  'number': docNumber,
+                  'expiry': expiryDate ?? 'N/A',
+                  'notes': notes,
+                };
+
+                ref.read(documentsProvider.notifier).updateDocument(doc['id'].toString(), updatedDoc);
+
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text("Document updated successfully!"),
+                    backgroundColor: AppColors.success,
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -932,6 +1154,7 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
 }
 
 class _AddDocumentForm extends ConsumerStatefulWidget {
+  final Map<String, dynamic>? initialDoc;
   final Function(
     String title,
     String category,
@@ -943,7 +1166,7 @@ class _AddDocumentForm extends ConsumerStatefulWidget {
     String? notes,
   ) onSave;
 
-  const _AddDocumentForm({required this.onSave});
+  const _AddDocumentForm({required this.onSave, this.initialDoc});
 
   @override
   ConsumerState<_AddDocumentForm> createState() => _AddDocumentFormState();
@@ -963,6 +1186,27 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
   String _notes = '';
 
   final List<String> _categories = ['Identity', 'Finance', 'Travel', 'Education', 'Health', 'Other'];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialDoc != null) {
+      final doc = widget.initialDoc!;
+      _title = doc['title'] ?? '';
+      _docNumber = doc['number'] ?? '';
+      _selectedCategory = doc['category'] ?? 'Identity';
+      if (!_categories.contains(_selectedCategory)) {
+        _customCategory = _selectedCategory;
+        _selectedCategory = 'Other';
+      }
+      _filePath = doc['localFilePath'];
+      _selectedMemberId = doc['assignedToUid'];
+      _selectedMemberName = doc['assignedToName'];
+      _expiryDate = doc['expiry'] == 'N/A' ? null : doc['expiry'];
+      _hasExpiryDate = _expiryDate != null && _expiryDate!.isNotEmpty;
+      _notes = doc['notes'] ?? '';
+    }
+  }
 
   Future<void> _pickFile() async {
     try {
@@ -1008,7 +1252,7 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            "Add New Document",
+            widget.initialDoc != null ? "Edit Document Details" : "Add New Document",
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -1016,6 +1260,7 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
           ),
           const SizedBox(height: AppSpacing.lg),
           TextFormField(
+            initialValue: _title,
             decoration: InputDecoration(
               labelText: "Document Title",
               hintText: "e.g., Aadhaar Card, Driving License",
@@ -1033,6 +1278,7 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
           ),
           const SizedBox(height: AppSpacing.md),
           TextFormField(
+            initialValue: _docNumber,
             decoration: InputDecoration(
               labelText: "Document Number (Optional)",
               hintText: "e.g., Aadhaar No, License No, Policy No",
@@ -1136,6 +1382,7 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
           ],
           const SizedBox(height: AppSpacing.md),
           TextFormField(
+            initialValue: _notes,
             maxLines: 2,
             decoration: InputDecoration(
               labelText: "Notes / Remarks (Optional)",

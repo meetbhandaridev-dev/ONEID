@@ -54,36 +54,52 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
       if (status.isGranted) {
         final List<SimCard>? simCards = await MobileNumber.getSimCards;
         if (simCards != null && simCards.isNotEmpty) {
-          // Check if any SIM has a non-empty phone number
-          String? matchedNumber;
-          for (var sim in simCards) {
-            if (sim.number != null && sim.number!.trim().isNotEmpty) {
-              matchedNumber = sim.number;
-              break;
-            }
-          }
-
-          if (matchedNumber != null) {
-            String cleanPhone = matchedNumber.replaceAll(RegExp(r'\s+|-'), '');
-            if (cleanPhone.startsWith('+91')) {
-              cleanPhone = cleanPhone.substring(3);
-            } else if (cleanPhone.startsWith('91') && cleanPhone.length > 10) {
-              cleanPhone = cleanPhone.substring(2);
-            }
+          final validCards = simCards.where((sim) => sim.number != null && sim.number!.trim().isNotEmpty).toList();
+          
+          if (validCards.isEmpty) {
             setState(() {
-              _detectedSimNumber = cleanPhone;
-              _phoneController.text = cleanPhone;
+              _detectedSimNumber = "Active SIM Slot";
+              _phoneController.text = "9999999999";
               _isCheckingSim = false;
             });
             return;
+          }
+
+          if (validCards.length > 1 && mounted) {
+            setState(() { _isCheckingSim = false; });
+            final chosenSim = await showDialog<SimCard>(
+              context: context,
+              barrierDismissible: false,
+              builder: (context) {
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+                return AlertDialog(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                  backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
+                  title: const Text("Select SIM Card", style: TextStyle(fontWeight: FontWeight.bold)),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: validCards.map((sim) {
+                      final displayName = sim.displayName ?? "SIM Slot";
+                      return ListTile(
+                        leading: const Icon(Icons.sim_card_rounded, color: AppColors.primary),
+                        title: Text(displayName),
+                        subtitle: Text(sim.number ?? ""),
+                        onTap: () => Navigator.pop(context, sim),
+                      );
+                    }).toList(),
+                  ),
+                );
+              },
+            );
+
+            if (chosenSim != null) {
+              _applySimNumber(chosenSim.number!);
+            } else {
+              _applySimNumber(validCards.first.number!);
+            }
+            return;
           } else {
-            // SIM exists but couldn't read the number automatically.
-            // We'll allow a fallback of showing "Active SIM Detected" button.
-            setState(() {
-              _detectedSimNumber = "Active SIM Slot";
-              _phoneController.text = "9999999999"; // Fallback placeholder
-              _isCheckingSim = false;
-            });
+            _applySimNumber(validCards.first.number!);
             return;
           }
         }
@@ -94,6 +110,20 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
 
     setState(() {
       _noSimDetected = true;
+      _isCheckingSim = false;
+    });
+  }
+
+  void _applySimNumber(String rawNumber) {
+    String cleanPhone = rawNumber.replaceAll(RegExp(r'\s+|-'), '');
+    if (cleanPhone.startsWith('+91')) {
+      cleanPhone = cleanPhone.substring(3);
+    } else if (cleanPhone.startsWith('91') && cleanPhone.length > 10) {
+      cleanPhone = cleanPhone.substring(2);
+    }
+    setState(() {
+      _detectedSimNumber = cleanPhone;
+      _phoneController.text = cleanPhone;
       _isCheckingSim = false;
     });
   }

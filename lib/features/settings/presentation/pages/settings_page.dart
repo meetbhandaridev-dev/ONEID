@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,7 +17,11 @@ import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/app/theme/theme_provider.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:oneid/core/services/biometric_service.dart';
+import 'package:oneid/features/documents/presentation/providers/documents_provider.dart';
 import 'package:oneid/features/documents/data/datasources/document_local_datasource.dart';
+import 'package:file_picker/file_picker.dart' as fp;
+import 'package:oneid/core/utils/crypto_helper.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -29,6 +34,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool _biometricsEnabled = true;
   bool _autoLockEnabled = false;
   bool _notificationsEnabled = true;
+  bool _twoFactorEnabled = false;
   String _lastSyncTime = "Today, 11:45 AM";
 
   @override
@@ -45,6 +51,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _biometricsEnabled = enabled;
         _autoLockEnabled = prefs.getBool('auto_lock_enabled') ?? false;
         _notificationsEnabled = prefs.getBool('notifications_enabled') ?? true;
+        _twoFactorEnabled = prefs.getBool('two_factor_enabled') ?? false;
         _lastSyncTime = prefs.getString('last_sync_time') ?? "Today, 11:45 AM";
       });
     } catch (_) {}
@@ -154,44 +161,509 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
-  Future<void> _exportBackup() async {
-    try {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => const Center(child: CircularProgressIndicator()),
-      );
+  void _promptBackupPassword(bool isExport, {File? fileToImport, Map<String, dynamic>? envelope}) {
+    final passwordController = TextEditingController();
+    final hintController = TextEditingController();
+    bool useRecoveryKey = false;
 
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        final hintText = envelope != null ? (envelope['passwordHint'] as String? ?? 'None') : '';
+
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(isExport
+                  ? "Export Password Lock"
+                  : (useRecoveryKey ? "Enter Recovery Key" : "Enter Backup Password")),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isExport
+                        ? "Set a security password to encrypt your local backup JSON file."
+                        : (useRecoveryKey
+                            ? "Please enter your 16-character ONEID Recovery Key (e.g., ONEID-REC-XXXX...)."
+                            : "Please enter the password used to encrypt this backup file."),
+                    style: const TextStyle(fontSize: 13, color: Colors.grey),
+                  ),
+                  if (!isExport && hintText.isNotEmpty && hintText != 'None' && !useRecoveryKey) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      "Password Hint: $hintText",
+                      style: const TextStyle(fontSize: 13, color: AppColors.primary, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: passwordController,
+                    obscureText: !useRecoveryKey,
+                    decoration: InputDecoration(
+                      labelText: useRecoveryKey ? "Recovery Key" : "Security Password",
+                      hintText: useRecoveryKey ? "ONEID-REC-XXXX-XXXX..." : "Enter passphrase",
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                  ),
+                  if (isExport) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: hintController,
+                      decoration: InputDecoration(
+                        labelText: "Password Hint (Optional)",
+                        hintText: "e.g., Mother's maiden name",
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                    ),
+                  ],
+                  if (!isExport) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {
+                          setDialogState(() {
+                            useRecoveryKey = !useRecoveryKey;
+                            passwordController.clear();
+                          });
+                        },
+                        child: Text(useRecoveryKey ? "Use Password Instead" : "Use Recovery Key"),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text("Cancel"),
+                ),
+                TextButton(
+                  onPressed: () {
+                    final password = passwordController.text.trim();
+                    final hint = hintController.text.trim();
+
+                    if (password.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text("Input cannot be empty.")),
+                      );
+                      return;
+                    }
+
+                    Navigator.pop(dialogContext);
+                    if (isExport) {
+                      _exportBackupWithPassword(password, hint);
+                    } else if (fileToImport != null && envelope != null) {
+                      _importBackupWithPassword(password, fileToImport, envelope, useRecoveryKey);
+                    }
+                  },
+                  child: const Text("Confirm"),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _promptTwoFactorImportVerify(
+    String decryptedSymKey,
+    Map<String, dynamic> envelope,
+    List<dynamic> backupDocs,
+  ) {
+    final codeController = TextEditingController();
+    final secret = envelope['twoFactorSecret'] as String? ?? '';
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text("2FA Verification Required"),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "This backup is protected with Google Authenticator (2FA). Please enter the current 6-digit code to complete restore.",
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: codeController,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: InputDecoration(
+                  labelText: "Enter 6-Digit Code",
+                  hintText: "000000",
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text("Cancel"),
+            ),
+            TextButton(
+              onPressed: () async {
+                final inputCode = codeController.text.trim();
+                final expectedCode = CryptoHelper.generateTOTPCode(secret);
+
+                if (inputCode == expectedCode) {
+                  Navigator.pop(dialogContext);
+
+                  final localSource = DocumentLocalDataSource();
+                  int count = 0;
+                  for (var rawDoc in backupDocs) {
+                    final Map<String, dynamic> docMap = Map<String, dynamic>.from(rawDoc as Map<dynamic, dynamic>);
+                    await localSource.saveDocument(docMap);
+                    count++;
+                  }
+
+                  await ref.read(documentsProvider.notifier).refreshDocuments();
+
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text("Successfully restored $count documents to your vault!"),
+                        backgroundColor: AppColors.success,
+                      ),
+                    );
+                  }
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text("Invalid 2FA code. Verification failed."),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
+              },
+              child: const Text("Verify & Restore"),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showTwoFactorSetupDialog() async {
+    final uid = ref.read(authProvider).user?.uid ?? "OFFLINE_VAULT_USER";
+    final secret = "ONEID2FA${uid.hashCode.abs().toString().padRight(10, 'X')}".toUpperCase();
+    final qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${Uri.encodeComponent('otpauth://totp/ONEID?secret=$secret&issuer=ONEID')}";
+    final codeController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text("Google Authenticator (2FA)"),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  "Scan the QR code in Google Authenticator or manual enter the secret key:",
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Image.network(qrUrl, width: 180, height: 180),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SelectableText(
+                  secret,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                TextField(
+                  controller: codeController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: InputDecoration(
+                    labelText: "Enter 6-Digit Code",
+                    hintText: "000000",
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text("Cancel"),
+            ),
+            TextButton(
+              onPressed: () async {
+                final inputCode = codeController.text.trim();
+                final expectedCode = CryptoHelper.generateTOTPCode(secret);
+                if (inputCode == expectedCode) {
+                  Navigator.pop(dialogContext);
+                  final prefs = await SharedPreferences.getInstance();
+                  await prefs.setBool('two_factor_enabled', true);
+                  await prefs.setString('two_factor_secret', secret);
+                  setState(() {
+                    _twoFactorEnabled = true;
+                  });
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text("Two-Factor Authentication Enabled Successfully!"),
+                        backgroundColor: AppColors.success,
+                      ),
+                    );
+                  }
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text("Invalid verification code. Please check Authenticator app."),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
+              },
+              child: const Text("Verify & Enable"),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _disableTwoFactor() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('two_factor_enabled', false);
+    if (!mounted) return;
+    setState(() {
+      _twoFactorEnabled = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("Two-Factor Authentication Disabled."),
+      ),
+    );
+  }
+
+  Future<void> _exportBackupWithPassword(String password, String hint) async {
+    try {
       final localSource = DocumentLocalDataSource();
       final docs = await localSource.getDocuments();
 
-      if (!mounted) return;
-      Navigator.pop(context); // Dismiss loading spinner
-
       if (docs.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("No documents in vault to backup.")),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("No documents in vault to backup.")),
+          );
+        }
         return;
       }
 
-      // Convert to JSON string
-      final jsonString = jsonEncode(docs);
+      final rand = Random();
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      final symKey = List.generate(16, (_) => chars[rand.nextInt(chars.length)]).join();
 
-      // Get temporary directory
+      final recoveryParts = List.generate(4, (_) => List.generate(4, (_) => chars[rand.nextInt(chars.length)]).join());
+      final recoveryKey = "ONEID-REC-${recoveryParts.join('-')}";
+
+      final jsonString = jsonEncode(docs);
+      final encryptedData = CryptoHelper.encryptRC4(jsonString, symKey);
+
+      final encryptedKeyUser = CryptoHelper.encryptRC4(symKey, password);
+      final encryptedKeyRecovery = CryptoHelper.encryptRC4(symKey, recoveryKey);
+
+      final prefs = await SharedPreferences.getInstance();
+      final tfaEnabled = prefs.getBool('two_factor_enabled') ?? false;
+      final tfaSecret = prefs.getString('two_factor_secret') ?? '';
+
+      final envelope = {
+        'version': '1.1.0',
+        'encryptedData': encryptedData,
+        'encryptedKeyUser': encryptedKeyUser,
+        'encryptedKeyRecovery': encryptedKeyRecovery,
+        'passwordHint': hint.isEmpty ? 'None' : hint,
+        'twoFactorEnabled': tfaEnabled,
+        'twoFactorSecret': tfaEnabled ? tfaSecret : '',
+        'verificationToken': CryptoHelper.encryptRC4('ONEID_VERIFICATION_TOKEN', symKey),
+      };
+
+      final envelopeJson = jsonEncode(envelope);
+
       final tempDir = await getTemporaryDirectory();
       final file = File('${tempDir.path}/ONEID_vault_backup.json');
-      await file.writeAsString(jsonString);
+      await file.writeAsString(envelopeJson);
 
-      // Share file
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: 'ONEID Secure Vault Backup',
-      );
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (dialogContext) {
+            return AlertDialog(
+              title: const Text("⚠️ Save Your Recovery Key!"),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    "Write down or copy this Master Recovery Key. If you forget your password, this is the ONLY way to restore your backup.",
+                    style: TextStyle(fontSize: 13, color: Colors.grey),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  SelectableText(
+                    recoveryKey,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () async {
+                    Navigator.pop(dialogContext);
+                    await Share.shareXFiles(
+                      [XFile(file.path)],
+                      subject: 'ONEID Secure Vault Backup',
+                    );
+                  },
+                  child: const Text("I Saved It & Share File"),
+                ),
+              ],
+            );
+          },
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text("Backup failed: $e")),
+        );
+      }
+    }
+  }
+
+  Future<void> _importBackupWithPassword(
+    String keyOrPassword,
+    File file,
+    Map<String, dynamic> envelope,
+    bool isRecoveryKey,
+  ) async {
+    try {
+      final encryptedData = envelope['encryptedData'] as String?;
+      final encryptedKeyUser = envelope['encryptedKeyUser'] as String?;
+      final encryptedKeyRecovery = envelope['encryptedKeyRecovery'] as String?;
+      final verificationToken = envelope['verificationToken'] as String?;
+      final tfaEnabled = envelope['twoFactorEnabled'] as bool? ?? false;
+
+      if (encryptedData == null || verificationToken == null) {
+        throw Exception("Invalid backup file format.");
+      }
+
+      String decryptedSymKey;
+      try {
+        if (isRecoveryKey) {
+          if (encryptedKeyRecovery == null) throw Exception();
+          decryptedSymKey = CryptoHelper.decryptRC4(encryptedKeyRecovery, keyOrPassword);
+        } else {
+          if (encryptedKeyUser == null) throw Exception();
+          decryptedSymKey = CryptoHelper.decryptRC4(encryptedKeyUser, keyOrPassword);
+        }
+      } catch (_) {
+        throw Exception("Incorrect password.");
+      }
+
+      String decryptedToken;
+      try {
+        decryptedToken = CryptoHelper.decryptRC4(verificationToken, decryptedSymKey);
+      } catch (_) {
+        throw Exception("Incorrect password.");
+      }
+
+      if (decryptedToken != 'ONEID_VERIFICATION_TOKEN') {
+        throw Exception("Incorrect password.");
+      }
+
+      final decryptedJson = CryptoHelper.decryptRC4(encryptedData, decryptedSymKey);
+      final List<dynamic> backupDocs = jsonDecode(decryptedJson) as List<dynamic>;
+
+      if (tfaEnabled) {
+        _promptTwoFactorImportVerify(decryptedSymKey, envelope, backupDocs);
+        return;
+      }
+
+      final localSource = DocumentLocalDataSource();
+      int importedCount = 0;
+
+      for (var rawDoc in backupDocs) {
+        final Map<String, dynamic> docMap = Map<String, dynamic>.from(rawDoc as Map<dynamic, dynamic>);
+        await localSource.saveDocument(docMap);
+        importedCount++;
+      }
+
+      await ref.read(documentsProvider.notifier).refreshDocuments();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Successfully restored $importedCount documents to your vault!"),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Restore failed: ${e.toString().contains('Incorrect') ? (isRecoveryKey ? 'Incorrect recovery key.' : 'Incorrect password.') : 'Invalid or corrupted file.'}"),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _exportBackup() async {
+    _promptBackupPassword(true);
+  }
+
+  Future<void> _importBackup() async {
+    try {
+      final result = await fp.FilePicker.pickFiles(
+        type: fp.FileType.custom,
+        allowedExtensions: ['json'],
+      );
+
+      if (result == null || result.files.single.path == null) return;
+      final file = File(result.files.single.path!);
+      
+      final jsonString = await file.readAsString();
+      final Map<String, dynamic> envelope = jsonDecode(jsonString) as Map<String, dynamic>;
+      
+      _promptBackupPassword(false, fileToImport: file, envelope: envelope);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Failed to open backup file picker."),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     }
@@ -204,6 +676,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       builder: (dialogContext) {
         return _SyncDialogContent(
           onComplete: (timeStr) async {
+            try {
+              await ref.read(documentsProvider.notifier).refreshDocuments();
+            } catch (e) {
+              debugPrint("Key Sync background refresh failed: $e");
+            }
             final prefs = await SharedPreferences.getInstance();
             await prefs.setString('last_sync_time', timeStr);
             if (mounted) {
@@ -326,7 +803,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final isDark = theme.brightness == Brightness.dark;
 
     final userProfile = ref.watch(userProfileProvider).value;
-    final userPhone = ref.watch(authProvider).user?.phoneNumber ?? 
+    final authState = ref.watch(authProvider);
+    final userPhone = authState.user?.phoneNumber ?? 
+      (authState.verificationId != null && authState.verificationId!.isNotEmpty ? authState.verificationId! : null) ??
       (userProfile?.data() != null && (userProfile!.data() as Map<String, dynamic>).containsKey('phoneNumber')
           ? (userProfile.data() as Map<String, dynamic>)['phoneNumber'] as String
           : "+91 98765 43210");
@@ -495,6 +974,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 trailing: const Icon(Icons.share_outlined, color: Colors.grey),
                 onTap: _exportBackup,
               ),
+              _buildSettingItem(
+                icon: Icons.settings_backup_restore_rounded,
+                title: "Import Local Backup",
+                subtitle: "Restore secure documents from a JSON backup file",
+                trailing: const Icon(Icons.file_open_outlined, color: Colors.grey),
+                onTap: _importBackup,
+              ),
               const SizedBox(height: AppSpacing.lg),
 
               _buildSectionHeader("Preferences"),
@@ -506,6 +992,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 onChanged: (val) {
                   setState(() => _notificationsEnabled = val);
                   _setPreference('notifications_enabled', val);
+                },
+              ),
+              _buildSettingSwitch(
+                icon: Icons.security_rounded,
+                title: "Google Authenticator (2FA)",
+                subtitle: "Protect backup restores with TOTP 2FA codes",
+                value: _twoFactorEnabled,
+                onChanged: (val) {
+                  if (val) {
+                    _showTwoFactorSetupDialog();
+                  } else {
+                    _disableTwoFactor();
+                  }
                 },
               ),
               _buildSettingItem(
@@ -527,6 +1026,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   style: TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 12),
                 ),
                 onTap: () {},
+              ),
+              _buildSettingItem(
+                icon: Icons.privacy_tip_outlined,
+                title: "Privacy Policy",
+                subtitle: "View official security privacy guidelines",
+                trailing: const Icon(Icons.open_in_new_rounded, color: Colors.grey, size: 18),
+                onTap: () async {
+                  final url = Uri.parse("https://meetbhandaridev-dev.github.io/oneid-privacy-policy/");
+                  if (await canLaunchUrl(url)) {
+                    await launchUrl(url, mode: LaunchMode.externalApplication);
+                  }
+                },
               ),
               _buildSettingItem(
                 icon: Icons.logout_rounded,

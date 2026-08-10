@@ -65,8 +65,11 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
       setState(() {
         _isScanning = false;
       });
-      debugPrint("Document scanner native error, using fallback: $e");
-      // Fallback for emulator / simulation mode - show selection bottom sheet
+      debugPrint("Document scanner native error: $e");
+      final errStr = e.toString().toLowerCase();
+      if (errStr.contains('cancel') || errStr.contains('user') || errStr.contains('back') || errStr.contains('failed to scan') || errStr.contains('result_canceled')) {
+        return;
+      }
       _showSimulationSelector();
     }
   }

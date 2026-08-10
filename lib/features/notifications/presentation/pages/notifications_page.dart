@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oneid/app/theme/app_colors.dart';
 import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
+import 'package:oneid/core/widgets/skeleton_loader.dart';
 
 class NotificationsPage extends ConsumerWidget {
   const NotificationsPage({super.key});
@@ -37,17 +38,57 @@ class NotificationsPage extends ConsumerWidget {
               },
             );
           },
-          loading: () => const Center(
-            child: CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+          loading: () => ListView.builder(
+            padding: const EdgeInsets.all(AppSpacing.screen),
+            itemCount: 2,
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkSurface : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.2), width: 1),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SkeletonLoader(width: 48, height: 48, borderRadius: 24),
+                        const SizedBox(width: AppSpacing.md),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SkeletonLoader(width: 140, height: 16),
+                              SizedBox(height: 6),
+                              SkeletonLoader(width: 100, height: 12),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: const [
+                        SkeletonLoader(width: 80, height: 36, borderRadius: 12),
+                        SizedBox(width: AppSpacing.md),
+                        SkeletonLoader(width: 80, height: 36, borderRadius: 12),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          error: (error, stack) => Center(
+          error: (error, stack) => const Center(
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xl),
+              padding: EdgeInsets.all(AppSpacing.xl),
               child: Text(
-                "Failed to load notifications: $error",
-                style: const TextStyle(color: AppColors.error),
+                "Unable to retrieve notifications. Please check your network.",
+                style: TextStyle(color: AppColors.error),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -252,11 +293,16 @@ class NotificationsPage extends ConsumerWidget {
                         },
                       });
 
+                      final cleanMyPhone = myPhone.replaceAll(RegExp(r'\s+|-'), '');
+                      final myPhoneWith91 = cleanMyPhone.startsWith('+91') ? cleanMyPhone : '+91$cleanMyPhone';
+                      final myPhoneWithout91 = cleanMyPhone.startsWith('+91') ? cleanMyPhone.substring(3) : cleanMyPhone;
+                      final myPhoneWithShort91 = cleanMyPhone.startsWith('+91') ? cleanMyPhone.substring(1) : '91$cleanMyPhone';
+
                       final inviterFamilyQuery = await FirebaseFirestore.instance
                           .collection('users')
                           .doc(fromUid)
                           .collection('family')
-                          .where('phoneNumber', isEqualTo: myPhone)
+                          .where('phoneNumber', whereIn: [cleanMyPhone, myPhoneWith91, myPhoneWithout91, myPhoneWithShort91])
                           .limit(1)
                           .get();
 

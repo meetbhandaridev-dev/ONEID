@@ -8,6 +8,7 @@ import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/core/services/notification_service.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:oneid/core/widgets/skeleton_loader.dart';
 
 class FamilyPage extends ConsumerStatefulWidget {
   const FamilyPage({super.key});
@@ -108,6 +109,17 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
   }
 
   void _showPermissionsDialog(BuildContext context, Map<String, dynamic> member) {
+    final permissions = Map<String, bool>.from(
+      (member['permissions'] as Map<dynamic, dynamic>?)?.map(
+        (k, v) => MapEntry(k.toString(), v as bool),
+      ) ?? {
+        'aadhaar': true,
+        'pan': true,
+        'dl': false,
+        'health': true,
+      },
+    );
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -116,16 +128,6 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final permissions = Map<String, bool>.from(
-              (member['permissions'] as Map<dynamic, dynamic>?)?.map(
-                (k, v) => MapEntry(k.toString(), v as bool),
-              ) ?? {
-                'aadhaar': true,
-                'pan': true,
-                'dl': false,
-                'health': true,
-              },
-            );
 
             return Container(
               decoration: BoxDecoration(
@@ -401,8 +403,8 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
 
   void _showAddMemberSheet(BuildContext context) {
     final nameController = TextEditingController();
-    final relationController = TextEditingController();
     final phoneController = TextEditingController();
+    String selectedRelation = 'Spouse';
 
     bool hasSearched = false;
     bool userFound = false;
@@ -502,6 +504,14 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                               : () async {
                                   final phone = phoneController.text.trim();
                                   if (phone.isEmpty) return;
+
+                                  final phoneRegex = RegExp(r'^(?:\+91|91|0)?[6-9]\d{9}$');
+                                  if (!phoneRegex.hasMatch(phone)) {
+                                    setModalState(() {
+                                      searchError = "Please enter a valid 10-digit mobile number.";
+                                    });
+                                    return;
+                                  }
 
                                   setModalState(() {
                                     isSearching = true;
@@ -622,15 +632,26 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      TextField(
-                        controller: relationController,
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedRelation,
                         decoration: const InputDecoration(
-                          labelText: "Relationship (e.g., Wife, Son, Parent)",
+                          labelText: "Relationship",
                           prefixIcon: Icon(Icons.family_restroom_rounded),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.all(Radius.circular(16)),
                           ),
                         ),
+                        items: ['Spouse', 'Child', 'Parent', 'Sibling', 'Grandparent', 'Uncle/Aunt', 'Other']
+                            .map((relation) => DropdownMenuItem(
+                                  value: relation,
+                                  child: Text(relation),
+                                ))
+                            .toList(),
+                        onChanged: (val) {
+                          setModalState(() {
+                            selectedRelation = val ?? 'Spouse';
+                          });
+                        },
                       ),
                       const SizedBox(height: AppSpacing.xxl),
                       Row(
@@ -645,7 +666,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                   linkedUid = null;
                                   officialPhoneNumber = null;
                                   nameController.clear();
-                                  relationController.clear();
+                                  selectedRelation = 'Spouse';
                                 });
                               },
                               style: OutlinedButton.styleFrom(
@@ -661,7 +682,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                           Expanded(
                             child: ElevatedButton(
                               onPressed: () async {
-                                if (relationController.text.isEmpty || (nameController.text.isEmpty && !userFound)) return;
+                                if (nameController.text.isEmpty && !userFound) return;
                                 Navigator.pop(context);
 
                                 try {
@@ -697,7 +718,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                         'fromUid': uid,
                                         'fromName': fromName,
                                         'toPhone': phone,
-                                        'relation': relationController.text.trim(),
+                                        'relation': selectedRelation,
                                         'status': 'pending',
                                         'timestamp': FieldValue.serverTimestamp(),
                                       });
@@ -715,7 +736,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                         .collection('family')
                                         .add({
                                       'name': userFound ? searchedName : name,
-                                      'relation': relationController.text.trim(),
+                                      'relation': selectedRelation,
                                       'phoneNumber': phone,
                                       'role': 'Member',
                                       'initials': initials,
@@ -741,7 +762,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                           await NotificationService.instance.sendPushNotification(
                                             token: targetToken.toString(),
                                             title: "Family Ring Request",
-                                            body: "$fromName wants to link with you as: ${relationController.text.trim()}",
+                                            body: "$fromName wants to link with you as: $selectedRelation",
                                           );
                                         }
                                       } catch (e) {
@@ -1255,26 +1276,46 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                               "${member['relation'] ?? ''} • ${member['role'] ?? 'Member'}",
                               style: const TextStyle(fontSize: 12),
                             ),
-                            trailing: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  member['status'] ?? 'Secured',
-                                  style: TextStyle(
-                                    color: statusColor,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
+                                Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      member['status'] ?? 'Secured',
+                                      style: TextStyle(
+                                        color: statusColor,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      "${member['sharedDocs'] ?? 0} shared docs",
+                                      style: const TextStyle(
+                                        color: Colors.grey,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  "${member['sharedDocs'] ?? 0} shared docs",
-                                  style: const TextStyle(
-                                    color: Colors.grey,
-                                    fontSize: 11,
+                                if (member['status'] == 'Invite Pending') ...[
+                                  const SizedBox(width: AppSpacing.sm),
+                                  IconButton(
+                                    icon: const Icon(Icons.share_rounded, size: 18, color: AppColors.primary),
+                                    onPressed: () {
+                                      final relation = member['relation'] ?? 'Relative';
+                                      final msg = "Hey! Join my ONEID Secure Family Ring to securely access shared documents: https://oneid-secure-vault.firebaseapp.com/join?relation=$relation";
+                                      // ignore: deprecated_member_use
+                                      Share.share(msg);
+                                    },
+                                    tooltip: "Share Invite Link",
+                                    constraints: const BoxConstraints(),
+                                    padding: EdgeInsets.zero,
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                             onTap: () => _showPermissionsDialog(context, member),
@@ -1283,8 +1324,40 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                       },
                     );
                   },
-                  loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (e, s) => Center(child: Text("Error loading family: $e")),
+                  loading: () => ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: 3,
+                    itemBuilder: (context, index) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkSurface : Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05)),
+                        ),
+                        child: Row(
+                          children: [
+                            const SkeletonLoader(width: 48, height: 48, borderRadius: 24),
+                            const SizedBox(width: AppSpacing.md),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SkeletonLoader(width: 120, height: 16),
+                                  SizedBox(height: 6),
+                                  SkeletonLoader(width: 80, height: 12),
+                                ],
+                              ),
+                            ),
+                            const SkeletonLoader(width: 60, height: 24, borderRadius: 12),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                   error: (e, s) => const Center(child: Text("Unable to retrieve family ring. Please try again.")),
                 ),
               ),
             ],
