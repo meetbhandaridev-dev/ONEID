@@ -10,6 +10,7 @@ import 'package:oneid/core/widgets/custom_button.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:oneid/core/utils/responsive_helper.dart';
+import 'package:oneid/core/utils/phone_utils.dart';
 
 class PhoneLoginPage extends ConsumerStatefulWidget {
   const PhoneLoginPage({super.key});
@@ -148,7 +149,7 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
     });
 
     final targetPhone = _phoneController.text.trim();
-    final fullPhoneNumber = "+91$targetPhone";
+    final fullPhoneNumber = normalizePhoneNumber(targetPhone);
 
     try {
       debugPrint("Direct SIM verification success. Proceeding to login.");
@@ -162,24 +163,31 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
       }
 
       final success = await ref.read(authProvider.notifier).directSimLogin(fullPhoneNumber);
-      if (success && mounted) {
+      if (mounted) {
         setState(() {
           _isLoading = false;
         });
-        
-        final isNew = ref.read(authProvider).isNewUser;
-        if (isNew) {
-          context.go(RouteNames.profileSetup);
+
+        if (success) {
+          final isNew = ref.read(authProvider).isNewUser;
+          if (isNew) {
+            context.go(RouteNames.profileSetup);
+          } else {
+            context.go(RouteNames.home);
+          }
         } else {
-          context.go(RouteNames.home);
+          setState(() {
+            _errorText = ref.read(authProvider).errorMessage ?? "Verification failed.";
+          });
         }
-        return;
       }
     } catch (e) {
-      setState(() {
-        _isLoading = false;
-        _errorText = "Verification failed: $e";
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorText = "Verification failed: $e";
+        });
+      }
     }
   }
 

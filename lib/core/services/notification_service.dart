@@ -105,6 +105,23 @@ class NotificationService {
       debugPrint("Failed to get or save FCM token: $e");
     }
 
+    // 7. Listen for auth state changes to update the FCM token in Firestore when user logs in
+    FirebaseAuth.instance.authStateChanges().listen((User? user) async {
+      if (user != null) {
+        try {
+          final token = await _fcm.getToken();
+          if (token != null) {
+            await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+              'fcmToken': token,
+            }, SetOptions(merge: true));
+            debugPrint("FCM token updated in Firestore for logged-in user: ${user.uid}");
+          }
+        } catch (e) {
+          debugPrint("Failed to update FCM token on auth change: $e");
+        }
+      }
+    });
+
     _initialized = true;
   }
 
@@ -189,6 +206,7 @@ class NotificationService {
             'android': {
               'priority': 'high',
               'notification': {
+                'channel_id': 'high_importance_channel',
                 'click_action': 'FLUTTER_NOTIFICATION_CLICK',
               },
             },

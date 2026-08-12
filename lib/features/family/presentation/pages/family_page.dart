@@ -8,6 +8,7 @@ import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/core/services/notification_service.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:oneid/core/utils/phone_utils.dart';
 import 'package:oneid/core/widgets/skeleton_loader.dart';
 
 class FamilyPage extends ConsumerStatefulWidget {
@@ -373,6 +374,30 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                       .doc(member['id'].toString())
                       .delete();
 
+                  // Delete reciprocal family member doc in the target's collection
+                  final linkedUid = member['linkedUid']?.toString();
+                  if (linkedUid != null) {
+                    final reciprocalQuery = await FirebaseFirestore.instance
+                        .collection('users')
+                        .doc(linkedUid)
+                        .collection('family')
+                        .where('linkedUid', isEqualTo: uid)
+                        .limit(1)
+                        .get();
+                    if (reciprocalQuery.docs.isNotEmpty) {
+                      await reciprocalQuery.docs.first.reference.delete();
+                    }
+                  }
+
+                  // Delete invitation if pending
+                  final inviteId = member['inviteId']?.toString();
+                  if (inviteId != null) {
+                    await FirebaseFirestore.instance
+                        .collection('invitations')
+                        .doc(inviteId)
+                        .delete();
+                  }
+
                   if (mounted) {
                     ScaffoldMessenger.of(this.context).showSnackBar(
                       SnackBar(content: Text("${member['name']} removed from family ring.")),
@@ -413,6 +438,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
     String? linkedUid;
     String? officialPhoneNumber;
     String? searchError;
+    String? targetFcmToken;
 
     showModalBottomSheet(
       context: context,
@@ -542,9 +568,11 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                       searchedName = userQuery.docs.first.data()['name'] ?? 'Registered User';
                                       linkedUid = userQuery.docs.first.id;
                                       officialPhoneNumber = userQuery.docs.first.data()['phoneNumber']?.toString();
+                                      targetFcmToken = userQuery.docs.first.data()['fcmToken']?.toString();
                                       nameController.text = searchedName;
                                     } else {
                                       userFound = false;
+                                      targetFcmToken = null;
                                     }
                                     hasSearched = true;
                                   } catch (e) {
@@ -689,9 +717,9 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                   final uid = ref.read(authProvider).user?.uid;
                                   if (uid != null) {
                                     final name = nameController.text.trim();
-                                    final phone = (userFound && officialPhoneNumber != null)
+                                    final phone = normalizePhoneNumber((userFound && officialPhoneNumber != null)
                                         ? officialPhoneNumber!
-                                        : phoneController.text.trim();
+                                        : phoneController.text.trim());
                                     String initials = "FM";
                                     if (name.isNotEmpty) {
                                       final parts = name.split(" ");
@@ -723,6 +751,14 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                         'timestamp': FieldValue.serverTimestamp(),
                                       });
                                       inviteId = inviteDoc.id;
+
+                                      if (userFound && targetFcmToken != null) {
+                                        await NotificationService.instance.sendPushNotification(
+                                          token: targetFcmToken!,
+                                          title: "Family Ring Invitation",
+                                          body: "$fromName has invited you to join their Family Ring.",
+                                        );
+                                      }
                                     } catch (e) {
                                       debugPrint("Failed to create root invitation document: $e");
                                     }
@@ -842,34 +878,62 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Family Ring",
+                          style: theme.textTheme.displayLarge?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 32,
+                            letterSpacing: -1.0,
+                          ),
+                        ),
+                        Text(
+                          "Synchronized identity security",
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: isDark ? const Color(0xFF94A3B8) : AppColors.textSecondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Row(
                     children: [
-                      Text(
-                        "Family Ring",
-                        style: theme.textTheme.displayLarge?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 32,
-                          letterSpacing: -1.0,
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: IconButton(
+                          icon: const Icon(Icons.refresh_rounded, color: AppColors.primary, size: 24),
+                          onPressed: () async {
+                            ref.invalidate(firestoreFamilyProvider);
+                            ref.invalidate(firestoreIncomingInvitationsProvider);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text("Refreshing family members..."),
+                                duration: Duration(milliseconds: 800),
+                              ),
+                            );
+                          },
                         ),
                       ),
-                      Text(
-                        "Synchronized identity security",
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: isDark ? const Color(0xFF94A3B8) : AppColors.textSecondary,
+                      const SizedBox(width: AppSpacing.sm),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.success.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: IconButton(
+                          icon: const Icon(Icons.person_add_alt_1_rounded, color: AppColors.success, size: 26),
+                          onPressed: () => _showAddMemberSheet(context),
                         ),
                       ),
                     ],
-                  ),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.success.withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: IconButton(
-                      icon: const Icon(Icons.person_add_alt_1_rounded, color: AppColors.success, size: 26),
-                      onPressed: () => _showAddMemberSheet(context),
-                    ),
                   ),
                 ],
               ),
@@ -1083,11 +1147,16 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                           });
 
                                           // Update my details inside inviter's family list
+                                          final cleanMyPhone = myPhone.replaceAll(RegExp(r'\s+|-'), '');
+                                          final myPhoneWith91 = cleanMyPhone.startsWith('+91') ? cleanMyPhone : '+91$cleanMyPhone';
+                                          final myPhoneWithout91 = cleanMyPhone.startsWith('+91') ? cleanMyPhone.substring(3) : cleanMyPhone;
+                                          final myPhoneWithShort91 = cleanMyPhone.startsWith('+91') ? cleanMyPhone.substring(1) : '91$cleanMyPhone';
+
                                           final inviterFamilyQuery = await FirebaseFirestore.instance
                                               .collection('users')
                                               .doc(fromUid)
                                               .collection('family')
-                                              .where('phoneNumber', isEqualTo: myPhone)
+                                              .where('phoneNumber', whereIn: [cleanMyPhone, myPhoneWith91, myPhoneWithout91, myPhoneWithShort91])
                                               .limit(1)
                                               .get();
 
@@ -1162,23 +1231,44 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                 child: ref.watch(firestoreFamilyProvider).when(
                   data: (members) {
                     if (members.isEmpty) {
-                      return Center(
-                        child: Text(
-                          "No family members linked yet.",
-                          style: TextStyle(
-                            color: isDark ? Colors.white54 : AppColors.textSecondary,
-                            fontStyle: FontStyle.italic,
-                          ),
+                      return RefreshIndicator(
+                        onRefresh: () async {
+                          ref.invalidate(firestoreFamilyProvider);
+                          ref.invalidate(firestoreIncomingInvitationsProvider);
+                          await Future.delayed(const Duration(milliseconds: 800));
+                        },
+                        color: AppColors.primary,
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                          children: [
+                            SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+                            Center(
+                              child: Text(
+                                "No family members linked yet.",
+                                style: TextStyle(
+                                  color: isDark ? Colors.white54 : AppColors.textSecondary,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       );
                     }
 
                     final showBanner = members.length == 1 && members[0]['relation'] == 'Self';
 
-                    return ListView.builder(
-                      itemCount: showBanner ? 2 : members.length,
-                      physics: const BouncingScrollPhysics(),
-                      itemBuilder: (context, index) {
+                    return RefreshIndicator(
+                      onRefresh: () async {
+                        ref.invalidate(firestoreFamilyProvider);
+                        ref.invalidate(firestoreIncomingInvitationsProvider);
+                        await Future.delayed(const Duration(milliseconds: 800));
+                      },
+                      color: AppColors.primary,
+                      child: ListView.builder(
+                        itemCount: showBanner ? 2 : members.length,
+                        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                        itemBuilder: (context, index) {
                         if (showBanner && index == 1) {
                           return Container(
                             margin: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.lg),
@@ -1256,74 +1346,97 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                               color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
                             ),
                           ),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              radius: 24,
-                              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                              child: Text(
-                                member['initials'] ?? 'FM',
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            title: Text(
-                              member['name'] ?? 'Member',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            subtitle: Text(
-                              "${member['relation'] ?? ''} • ${member['role'] ?? 'Member'}",
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      member['status'] ?? 'Secured',
-                                      style: TextStyle(
-                                        color: statusColor,
+                          child: InkWell(
+                            onTap: () => _showPermissionsDialog(context, member),
+                            borderRadius: BorderRadius.circular(16),
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 24,
+                                    backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                                    child: Text(
+                                      member['initials'] ?? 'FM',
+                                      style: const TextStyle(
+                                        color: AppColors.primary,
                                         fontWeight: FontWeight.bold,
-                                        fontSize: 12,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      "${member['sharedDocs'] ?? 0} shared docs",
-                                      style: const TextStyle(
-                                        color: Colors.grey,
-                                        fontSize: 11,
+                                  ),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          member['name'] ?? 'Member',
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          "${member['relation'] ?? ''} • ${member['role'] ?? 'Member'}",
+                                          style: const TextStyle(fontSize: 12, color: Colors.grey),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        member['status'] ?? 'Secured',
+                                        style: TextStyle(
+                                          color: statusColor,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        "${member['sharedDocs'] ?? 0} shared docs",
+                                        style: const TextStyle(
+                                          color: Colors.grey,
+                                          fontSize: 11,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                  if (member['status'] == 'Invite Pending') ...[
+                                    const SizedBox(width: AppSpacing.xs),
+                                    IconButton(
+                                      icon: const Icon(Icons.share_rounded, size: 18, color: AppColors.primary),
+                                      onPressed: () {
+                                        final relation = member['relation'] ?? 'Relative';
+                                        final msg = "Hey! Join my ONEID Secure Family Ring to securely access shared documents: https://oneid-secure-vault.firebaseapp.com/join?relation=$relation";
+                                        // ignore: deprecated_member_use
+                                        Share.share(msg);
+                                      },
+                                      tooltip: "Share Invite Link",
+                                      constraints: const BoxConstraints(),
+                                      padding: EdgeInsets.zero,
                                     ),
                                   ],
-                                ),
-                                if (member['status'] == 'Invite Pending') ...[
-                                  const SizedBox(width: AppSpacing.sm),
-                                  IconButton(
-                                    icon: const Icon(Icons.share_rounded, size: 18, color: AppColors.primary),
-                                    onPressed: () {
-                                      final relation = member['relation'] ?? 'Relative';
-                                      final msg = "Hey! Join my ONEID Secure Family Ring to securely access shared documents: https://oneid-secure-vault.firebaseapp.com/join?relation=$relation";
-                                      // ignore: deprecated_member_use
-                                      Share.share(msg);
-                                    },
-                                    tooltip: "Share Invite Link",
-                                    constraints: const BoxConstraints(),
-                                    padding: EdgeInsets.zero,
-                                  ),
                                 ],
-                              ],
+                              ),
                             ),
-                            onTap: () => _showPermissionsDialog(context, member),
                           ),
                         );
                       },
-                    );
-                  },
+                    ),
+                  );
+                },
                   loading: () => ListView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),

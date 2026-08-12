@@ -36,6 +36,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool _notificationsEnabled = true;
   bool _twoFactorEnabled = false;
   String _lastSyncTime = "Today, 11:45 AM";
+  String _localPhoneNumber = "";
 
   @override
   void initState() {
@@ -53,6 +54,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _notificationsEnabled = prefs.getBool('notifications_enabled') ?? true;
         _twoFactorEnabled = prefs.getBool('two_factor_enabled') ?? false;
         _lastSyncTime = prefs.getString('last_sync_time') ?? "Today, 11:45 AM";
+        _localPhoneNumber = prefs.getString('user_phone_number') ?? "";
       });
     } catch (_) {}
   }
@@ -804,11 +806,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     final userProfile = ref.watch(userProfileProvider).value;
     final authState = ref.watch(authProvider);
+
+    if (userProfile?.data() != null) {
+      final profileData = userProfile!.data() as Map<String, dynamic>;
+      final profilePhone = profileData['phoneNumber']?.toString();
+      if (profilePhone != null && profilePhone.isNotEmpty && _localPhoneNumber != profilePhone) {
+        _localPhoneNumber = profilePhone;
+        SharedPreferences.getInstance().then((prefs) {
+          prefs.setString('user_phone_number', profilePhone);
+        });
+      }
+    }
+
     final userPhone = authState.user?.phoneNumber ?? 
       (authState.verificationId != null && authState.verificationId!.isNotEmpty ? authState.verificationId! : null) ??
+      (_localPhoneNumber.isNotEmpty ? _localPhoneNumber : null) ??
       (userProfile?.data() != null && (userProfile!.data() as Map<String, dynamic>).containsKey('phoneNumber')
           ? (userProfile.data() as Map<String, dynamic>)['phoneNumber'] as String
-          : "+91 98765 43210");
+          : "Loading...");
     final profileData = userProfile?.data() as Map<String, dynamic>?;
     final userName = profileData?['name'] ?? profileData?['fullName'] ?? "User Profile";
 

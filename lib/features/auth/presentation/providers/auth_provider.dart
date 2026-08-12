@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class AuthState {
   final User? user;
@@ -73,9 +74,18 @@ class AuthNotifier extends Notifier<AuthState> {
       final user = userCredential.user;
 
       if (user != null) {
+        // Save phone number locally in SharedPreferences for instant retrieval
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('user_phone_number', phoneNumber);
+        } catch (e) {
+          debugPrint("Failed to save phone number to SharedPreferences: $e");
+        }
+
         // Check if this phone number is already registered to another user profile (with 1.5s timeout)
         final phone = phoneNumber;
         bool isAlreadyRegistered = false;
+        String? duplicateDocIdToDelete;
         try {
           final userQuery = await _firestore.collection('users')
               .where('phoneNumber', isEqualTo: phone)
@@ -86,10 +96,22 @@ class AuthNotifier extends Notifier<AuthState> {
             final existingUid = userQuery.docs.first.id;
             if (existingUid != user.uid) {
               isAlreadyRegistered = true;
+              duplicateDocIdToDelete = existingUid;
             }
           }
         } catch (e) {
           debugPrint("Firestore registration verification timed out or bypassed: $e");
+        }
+
+        if (isAlreadyRegistered) {
+          try {
+            if (duplicateDocIdToDelete != null) {
+              await _firestore.collection('users').doc(duplicateDocIdToDelete).delete();
+            }
+            isAlreadyRegistered = false;
+          } catch (e) {
+            debugPrint("Failed to clean up old duplicate profile doc: $e");
+          }
         }
 
         if (isAlreadyRegistered) {
@@ -197,8 +219,24 @@ final firestoreIncomingInvitationsProvider = StreamProvider<List<Map<String, dyn
 
   return FirebaseFirestore.instance
       .collection('invitations')
-      .where('toPhone', isEqualTo: phone)
       .where('status', isEqualTo: 'pending')
       .snapshots()
-      .map((snapshot) => snapshot.docs.map((d) => {...d.data(), 'id': d.id}).toList());
+      .map((snapshot) {
+        final list = snapshot.docs.map((d) => {...d.data(), 'id': d.id}).toList();
+        return list.where((item) {
+          final toPhone = item['toPhone']?.toString();
+          if (toPhone == null) return false;
+
+          final cleanTo = toPhone.replaceAll(RegExp(r'\s+|-|\(|\)'), '');
+          final cleanUser = phone.replaceAll(RegExp(r'\s+|-|\(|\)'), '');
+
+          if (cleanTo.length < 10 || cleanUser.length < 10) {
+            return cleanTo == cleanUser;
+          }
+
+          final last10To = cleanTo.substring(cleanTo.length - 10);
+          final last10User = cleanUser.substring(cleanUser.length - 10);
+          return last10To == last10User;
+        }).toList();
+      });
 });
