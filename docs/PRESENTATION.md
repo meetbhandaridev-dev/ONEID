@@ -33,7 +33,7 @@ This document provides a slide-by-slide layout for the **ONEID** On-the-Job Trai
     2.  **Anti-Screenshot & Capture Protection:** Employs `FLAG_SECURE` to prevent unauthorized screen captures or screen recordings.
     3.  **Device Integrity & Anti-Tampering:** Run-time checks to verify app signatures and detect rooted/compromised environments.
     4.  **Zero-Knowledge Sharing (QR Code):** Share only verified details using secure QR codes instead of displaying full documents.
-    5.  **Family Hub:** Secure peer-to-peer document sharing within verified family circles.
+    5.  **SIM Binding Verification:** Verifies the physical SIM card inside the device, eliminating OTP interception risks.
 
 ---
 
@@ -43,6 +43,7 @@ This document provides a slide-by-slide layout for the **ONEID** On-the-Job Trai
     *   **Frontend:** Flutter (Dart) for high-performance cross-platform rendering.
     *   **State Management:** Flutter Riverpod for reactive and clean data flow.
     *   **Backend & Security:** Firebase (Auth, Firestore, Cloud Storage) + local database encryption.
+    *   **SIM Detection:** `mobile_number` for automated SIM-card slot detection.
     *   **Security layer:** Native Method Channels (Java/Kotlin & Swift) for root check & SHA-256 signature verification.
 *   **Architecture Pattern:** Clean Architecture (Data, Domain, Presentation) divided into Feature folders.
 
@@ -52,7 +53,7 @@ This document provides a slide-by-slide layout for the **ONEID** On-the-Job Trai
 *   **Slide Title:** Entry & Device Integrity
 *   **Key Screens & Flows:**
     *   **Splash Screen:** Conducts immediate integrity check (isRooted, verifySignature). If failed, locks UI.
-    *   **Phone Login Screen:** OTP-based phone authentication for verified mobile numbers.
+    *   **Phone Login Screen:** Auto SIM-detect and binding verification instead of standard SMS OTP.
     *   **PIN Setup & Lock Screen:** Biometric-integrated PIN system for double-layered local authorization.
 *   **Visual Suggestion:** Screenshots of Phone Login and PIN Lock screens side-by-side.
 

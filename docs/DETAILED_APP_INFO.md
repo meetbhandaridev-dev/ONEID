@@ -6,7 +6,7 @@ This document contains comprehensive information about **ONEID**, its features, 
 ## 1. Executive Summary & Identity
 *   **Application Name:** ONEID
 *   **Core Concept:** A state-of-the-art secure digital identity wallet and document locker. It enables individuals to upload, organize, verify, and share vital credentials (such as national IDs, passports, academic degrees, and medical records) under a robust, zero-compromise security environment.
-*   **Tagline:** *Your identity, secured. Your access, simplified.*
+*   **Tagline:** *ONE FAMILY. ONE IDENTITY. ONEID*
 
 ---
 
@@ -43,9 +43,9 @@ ONEID addresses these problems through five security pillars:
 *   **Functional Purpose:** Highlights value propositions to first-time users.
 *   **Visual Elements:** Interactive illustrations explaining secure vaulting, scanning verifications, and family circles.
 
-### 3. OTP Phone Login (`phone_login_page.dart`)
-*   **Functional Purpose:** Establishes a verified identity binding by tying the user's account to a real mobile number.
-*   **Mechanism:** Firebase Authentication for secure SMS-based one-time passwords (OTP).
+### 3. SIM Binding Phone Login (`phone_login_page.dart`)
+*   **Functional Purpose:** Establishes a verified identity binding by tying the user's account directly to the device's active physical SIM card.
+*   **Mechanism:** `mobile_number` and `permission_handler` libraries are used to auto-detect and read SIM slot carrier details, preventing SIM-swapping or remote OTP bypasses.
 
 ### 4. Setup Profile (`profile_setup_page.dart`)
 *   **Functional Purpose:** Collects basic user details to populate their core identity card.
@@ -86,7 +86,8 @@ ONEID addresses these problems through five security pillars:
 *   **Framework:** Flutter (Cross-platform Dart implementation)
 *   **State Management:** Flutter Riverpod (Provides compile-safe state providers, decoupled business logic, and reactive rebuild cycles)
 *   **Database & Cloud Backend:** Firebase Suite:
-    *   *Firebase Auth:* Mobile Phone SMS validation.
+    *   *Firebase Auth:* User authentication credentials sync.
+    *   *SIM Binding Core:* Device-specific physical SIM card validation (`mobile_number` integration).
     *   *Cloud Firestore:* Structured user profiles, notifications, and metadata.
     *   *Firebase Storage:* Encrypted document assets.
 *   **Security Libraries:**
