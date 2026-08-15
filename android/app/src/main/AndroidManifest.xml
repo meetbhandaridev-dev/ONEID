@@ -12,7 +12,7 @@
         </intent>
     </queries>
     <application
-        android:label="oneid"
+        android:label="ONEID"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
         <meta-data

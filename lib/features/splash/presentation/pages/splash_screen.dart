@@ -1,19 +1,21 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:oneid/app/router/route_names.dart';
 import 'package:oneid/core/constants/app_assets.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _fadeAnimation;
@@ -45,8 +47,19 @@ class _SplashScreenState extends State<SplashScreen>
       try {
         final prefs = await SharedPreferences.getInstance();
         final onboardingCompleted = prefs.getBool('onboarding_completed') ?? false;
-        final hasUserSession = FirebaseAuth.instance.currentUser != null;
+        final savedPhone = prefs.getString('user_phone_number');
         final savedPin = prefs.getString('security_pin');
+
+        var hasUserSession = FirebaseAuth.instance.currentUser != null;
+
+        // Auto-login using backed-up/restored phone number if no active Firebase session exists
+        if (!hasUserSession && savedPhone != null && savedPhone.isNotEmpty) {
+          try {
+            hasUserSession = await ref.read(authProvider.notifier).directSimLogin(savedPhone);
+          } catch (e) {
+            debugPrint("Auto SIM login failed: $e");
+          }
+        }
 
         if (!mounted) return;
 

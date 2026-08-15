@@ -317,11 +317,14 @@ class NotificationsPage extends ConsumerWidget {
                       final fromUid = invite['fromUid']?.toString();
                       if (fromUid == null) return;
 
-                      // 1. Update invitation status to accepted
+                      // 1. Update invitation status to accepted and include recipient's UID (toUid)
                       await FirebaseFirestore.instance
                           .collection('invitations')
                           .doc(invite['id'].toString())
-                          .update({'status': 'accepted'});
+                          .update({
+                        'status': 'accepted',
+                        'toUid': uid,
+                      });
 
                       // 2. Fetch inviter's details
                       final inviterDoc = await FirebaseFirestore.instance

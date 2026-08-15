@@ -1,6 +1,6 @@
 {
-    "name": "oneid",
-    "short_name": "oneid",
+    "name": "ONEID",
+    "short_name": "ONEID",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

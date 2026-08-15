@@ -852,6 +852,9 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
+    // Active background sync for sent invitations accepted by others
+    ref.watch(acceptedInvitationsListenerProvider);
+
     // Listen for new incoming invitations and trigger local notification popups
     ref.listen(firestoreIncomingInvitationsProvider, (previous, next) {
       final previousList = previous?.value ?? [];
@@ -1099,11 +1102,14 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                           final fromUid = invite['fromUid']?.toString();
                                           if (fromUid == null) return;
 
-                                          // 1. Update invitation status to accepted
+                                          // 1. Update invitation status to accepted and include recipient's UID (toUid)
                                           await FirebaseFirestore.instance
                                               .collection('invitations')
                                               .doc(invite['id'].toString())
-                                              .update({'status': 'accepted'});
+                                              .update({
+                                            'status': 'accepted',
+                                            'toUid': uid,
+                                          });
 
                                           // 2. Fetch inviter's details
                                           final inviterDoc = await FirebaseFirestore.instance
@@ -1419,7 +1425,7 @@ class _FamilyPageState extends ConsumerState<FamilyPage> {
                                       icon: const Icon(Icons.share_rounded, size: 18, color: AppColors.primary),
                                       onPressed: () {
                                         final relation = member['relation'] ?? 'Relative';
-                                        final msg = "Hey! Join my ONEID Secure Family Ring to securely access shared documents: https://oneid-secure-vault.firebaseapp.com/join?relation=$relation";
+                                        final msg = "Hey! Join my ONEID Secure Family Ring to securely access shared documents: https://oneid-d6720.firebaseapp.com/join?relation=$relation";
                                         // ignore: deprecated_member_use
                                         Share.share(msg);
                                       },

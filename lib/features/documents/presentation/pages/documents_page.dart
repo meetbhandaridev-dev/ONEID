@@ -138,76 +138,178 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
-              // Premium Card Preview
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.xxl),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      color,
-                      color.withValues(alpha: 0.7),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withValues(alpha: 0.3),
-                      blurRadius: 16,
-                      offset: const Offset(0, 8),
-                    )
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Icon(icon, color: Colors.white, size: 36),
-                        Text(
-                          doc['category'].toString().toUpperCase(),
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
-                            fontSize: 12,
-                          ),
-                        ),
+               // Premium Card/Document/Image Previews
+              if ((doc['docType'] ?? 'Card') == 'Card') ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.xxl),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        color,
+                        color.withValues(alpha: 0.7),
                       ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    const SizedBox(height: AppSpacing.huge),
-                    Text(
-                      doc['title'] ?? '',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: color.withValues(alpha: 0.3),
+                        blurRadius: 16,
+                        offset: const Offset(0, 8),
+                      )
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Icon(icon, color: Colors.white, size: 36),
+                          Text(
+                            doc['category'].toString().toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.2,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    Text(
-                      doc['subTitle'] ?? '',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
+                      const SizedBox(height: AppSpacing.huge),
+                      Text(
+                        doc['title'] ?? '',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    Text(
-                      doc['number'] ?? '',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.5,
+                      Text(
+                        doc['subTitle'] ?? '',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: AppSpacing.xl),
+                      Text(
+                        doc['number'] ?? '',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ] else if ((doc['docType'] ?? 'Card') == 'Document') ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.15),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.description_rounded, color: AppColors.primary, size: 36),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              doc['title'] ?? 'Document File',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              "Number: ${doc['number'] ?? 'N/A'}",
+                              style: TextStyle(
+                                color: isDark ? Colors.white70 : AppColors.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              "Owner: ${doc['holder'] ?? 'N/A'}",
+                              style: TextStyle(
+                                color: isDark ? Colors.white54 : AppColors.textSecondary.withValues(alpha: 0.8),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else if ((doc['docType'] ?? 'Card') == 'Image') ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.success.withValues(alpha: 0.15),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.image_rounded, color: AppColors.success, size: 36),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              doc['title'] ?? 'Image Copy',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              "Locker Copy: Scanned Photo",
+                              style: TextStyle(
+                                color: isDark ? Colors.white70 : AppColors.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              "Owner: ${doc['holder'] ?? 'N/A'}",
+                              style: TextStyle(
+                                color: isDark ? Colors.white54 : AppColors.textSecondary.withValues(alpha: 0.8),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (doc['localFilePath'] != null || doc['cloudFileUrl'] != null) ...[
                 const SizedBox(height: AppSpacing.lg),
                 const Text(
@@ -230,30 +332,52 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                               File(doc['localFilePath'] as String),
                               fit: BoxFit.cover,
                             )
-                          : doc['cloudFileUrl'] != null
-                              ? (doc['cloudFileUrl'].toString().contains('.pdf') || doc['localFilePath'].toString().contains('.pdf')
-                                  ? const Center(
-                                      child: Column(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(Icons.picture_as_pdf_rounded, size: 48, color: AppColors.error),
-                                          SizedBox(height: AppSpacing.xs),
-                                          Text("Secure PDF Document", style: TextStyle(fontWeight: FontWeight.bold)),
-                                        ],
-                                      ),
-                                    )
-                                  : Image.network(
-                                      doc['cloudFileUrl'] as String,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (context, error, stackTrace) => const Center(
-                                        child: Icon(Icons.broken_image_rounded, size: 48, color: Colors.grey),
-                                      ),
-                                      loadingBuilder: (context, child, loadingProgress) {
-                                        if (loadingProgress == null) return child;
-                                        return const Center(child: CircularProgressIndicator());
-                                      },
-                                    ))
-                              : const SizedBox(),
+                          : FutureBuilder<String>(
+                              future: () async {
+                                final uid = ref.read(authProvider).user?.uid;
+                                final docId = doc['id'];
+                                final isPdf = (doc['localFilePath']?.toString().toLowerCase().endsWith('.pdf') ?? false) ||
+                                              (doc['cloudFileUrl']?.toString().toLowerCase().contains('.pdf') ?? false);
+                                final extension = isPdf ? 'pdf' : 'jpg';
+                                final objectName = 'users/$uid/documents/$docId/file.$extension';
+                                return ref.read(b2StorageServiceProvider).getSecureDownloadUrl(objectName);
+                              }(),
+                              builder: (context, snapshot) {
+                                if (snapshot.connectionState == ConnectionState.waiting) {
+                                  return const Center(child: CircularProgressIndicator());
+                                }
+                                final freshUrl = snapshot.data ?? '';
+                                if (freshUrl.isEmpty) {
+                                  return const Center(
+                                    child: Icon(Icons.broken_image_rounded, size: 48, color: Colors.grey),
+                                  );
+                                }
+                                final isPdf = freshUrl.toLowerCase().contains('.pdf');
+                                if (isPdf) {
+                                  return const Center(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.picture_as_pdf_rounded, size: 48, color: AppColors.error),
+                                        SizedBox(height: AppSpacing.xs),
+                                        Text("Secure PDF Document", style: TextStyle(fontWeight: FontWeight.bold)),
+                                      ],
+                                    ),
+                                  );
+                                }
+                                return Image.network(
+                                  freshUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) => const Center(
+                                    child: Icon(Icons.broken_image_rounded, size: 48, color: Colors.grey),
+                                  ),
+                                  loadingBuilder: (context, child, loadingProgress) {
+                                    if (loadingProgress == null) return child;
+                                    return const Center(child: CircularProgressIndicator());
+                                  },
+                                );
+                              },
+                            )
                     ),
                   ),
                 ),
@@ -429,19 +553,30 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
+          int expiresSeconds = 600;
           int? expirationSeconds;
           final now = DateTime.now();
           if (selectedDuration == "10 Mins") {
+            expiresSeconds = 600;
             expirationSeconds = now.add(const Duration(minutes: 10)).millisecondsSinceEpoch ~/ 1000;
           } else if (selectedDuration == "1 Hour") {
+            expiresSeconds = 3600;
             expirationSeconds = now.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000;
           } else if (selectedDuration == "24 Hours") {
+            expiresSeconds = 86400;
             expirationSeconds = now.add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000;
+          } else if (selectedDuration == "Unlimited") {
+            expiresSeconds = 604800; // S3 standard 7 days max limit
+            expirationSeconds = null;
           }
 
-          final String expiresPart = expirationSeconds != null ? "&expiresAt=$expirationSeconds" : "";
-          final String shareUrl = "https://oneid-secure-vault.firebaseapp.com/shared/doc?id=${doc['id']}&holder=${Uri.encodeComponent(doc['holder'] ?? 'Owner')}&title=${Uri.encodeComponent(doc['title'] ?? 'Document')}&num=${Uri.encodeComponent(doc['number'] ?? 'N/A')}&watermark=true$expiresPart";
-          final String qrImageUrl = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${Uri.encodeComponent(shareUrl)}";
+          final uid = ref.read(authProvider).user?.uid;
+          final docId = doc['id'];
+          final isPdf = (doc['localFilePath']?.toString().toLowerCase().endsWith('.pdf') ?? false) ||
+                        (doc['cloudFileUrl']?.toString().toLowerCase().contains('.pdf') ?? false);
+          final extension = isPdf ? 'pdf' : 'jpg';
+          final objectName = 'users/$uid/documents/$docId/file.$extension';
+          final b2Storage = ref.read(b2StorageServiceProvider);
 
           return Dialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -488,75 +623,90 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Image.network(
-                      qrImageUrl,
-                      width: 200,
-                      height: 200,
-                      loadingBuilder: (context, child, progress) {
-                        if (progress == null) return child;
+                  FutureBuilder<String>(
+                    future: b2Storage.getSecureDownloadUrl(objectName, expires: expiresSeconds),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
                         return const SizedBox(
-                          width: 200,
                           height: 200,
+                          width: 200,
                           child: Center(child: CircularProgressIndicator()),
                         );
-                      },
-                      errorBuilder: (context, error, stackTrace) => const SizedBox(
-                        width: 200,
-                        height: 200,
-                        child: Center(
-                          child: Icon(Icons.broken_image_rounded, size: 48, color: Colors.grey),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  const Text(
-                    "Scan to view secure card copy",
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    selectedDuration == "Unlimited" 
-                        ? "Valid for permanent verification. Discouraged for security."
-                        : "Will automatically self-destruct after $selectedDuration.",
-                    style: const TextStyle(color: Colors.grey, fontSize: 11),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    "Watermarked anti-copy protection active.",
-                    style: TextStyle(color: AppColors.success, fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        // ignore: deprecated_member_use
-                        Share.share("Scan QR Code to access secure copy of ${doc['title']}: $shareUrl");
-                      },
-                      icon: const Icon(Icons.share_rounded),
-                      label: const Text("Share Link Directly"),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
+                      }
+
+                      final b2PresignedUrl = snapshot.data ?? '';
+                      final String expiresPart = expirationSeconds != null ? "&expiresAt=$expirationSeconds" : "";
+                      final String shareUrl = "https://oneid-d6720.firebaseapp.com/shared/doc?id=${doc['id']}&holder=${Uri.encodeComponent(doc['holder'] ?? 'Owner')}&title=${Uri.encodeComponent(doc['title'] ?? 'Document')}&num=${Uri.encodeComponent(doc['number'] ?? 'N/A')}&watermark=true&fileUrl=${Uri.encodeComponent(b2PresignedUrl)}$expiresPart";
+                      final String qrImageUrl = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${Uri.encodeComponent(shareUrl)}";
+
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.05),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Image.network(
+                              qrImageUrl,
+                              width: 200,
+                              height: 200,
+                              errorBuilder: (context, error, stackTrace) => const SizedBox(
+                                width: 200,
+                                height: 200,
+                                child: Center(
+                                  child: Icon(Icons.broken_image_rounded, size: 48, color: Colors.grey),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          const Text(
+                            "Scan to view secure card copy",
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            selectedDuration == "Unlimited" 
+                                ? "Valid for permanent verification. Discouraged for security."
+                                : "Will automatically self-destruct after $selectedDuration.",
+                            style: const TextStyle(color: Colors.grey, fontSize: 11),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            "Watermarked anti-copy protection active.",
+                            style: TextStyle(color: AppColors.success, fontSize: 11, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                // ignore: deprecated_member_use
+                                Share.share("Scan QR Code to access secure copy of ${doc['title']}: $shareUrl");
+                              },
+                              icon: const Icon(Icons.share_rounded),
+                              label: const Text("Share Link Directly"),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -577,11 +727,20 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
       if (localPath != null && File(localPath).existsSync()) {
         sourceFile = File(localPath);
       } else if (cloudUrl != null && cloudUrl.isNotEmpty) {
+        final uid = ref.read(authProvider).user?.uid;
+        final docId = doc['id'];
+        final isPdf = (doc['localFilePath']?.toString().toLowerCase().endsWith('.pdf') ?? false) ||
+                      (cloudUrl.toLowerCase().contains('.pdf'));
+        final extension = isPdf ? 'pdf' : 'jpg';
+        final objectName = 'users/$uid/documents/$docId/file.$extension';
+        
+        final freshUrl = await ref.read(b2StorageServiceProvider).getSecureDownloadUrl(objectName);
+
         final tempDir = Directory.systemTemp;
-        final tempFile = File("${tempDir.path}/temp_${DateTime.now().millisecondsSinceEpoch}_${doc['title'].toString().replaceAll(RegExp(r'\s+'), '_')}.jpg");
+        final tempFile = File("${tempDir.path}/temp_${DateTime.now().millisecondsSinceEpoch}_${doc['title'].toString().replaceAll(RegExp(r'\s+'), '_')}.$extension");
         
         final client = HttpClient();
-        final request = await client.getUrl(Uri.parse(cloudUrl));
+        final request = await client.getUrl(Uri.parse(freshUrl.isNotEmpty ? freshUrl : cloudUrl));
         final response = await request.close();
         if (response.statusCode == 200) {
           final bytes = await response.fold<List<int>>([], (p, e) => p..addAll(e));
@@ -683,7 +842,7 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
             padding: const EdgeInsets.all(AppSpacing.screen),
             child: _AddDocumentForm(
               initialDoc: doc,
-              onSave: (title, category, filePath, assignedToUid, assignedToName, docNumber, expiryDate, notes) {
+              onSave: (title, category, filePath, assignedToUid, assignedToName, docNumber, expiryDate, notes, docType) {
                 final updatedDoc = {
                   ...doc,
                   'title': title,
@@ -694,6 +853,7 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                   'number': docNumber,
                   'expiry': expiryDate ?? 'N/A',
                   'notes': notes,
+                  'docType': docType,
                 };
 
                 ref.read(documentsProvider.notifier).updateDocument(doc['id'].toString(), updatedDoc);
@@ -1085,7 +1245,7 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
             ),
             padding: const EdgeInsets.all(AppSpacing.screen),
-            child: _AddDocumentForm(onSave: (title, category, filePath, assignedToUid, assignedToName, docNumber, expiryDate, notes) {
+            child: _AddDocumentForm(onSave: (title, category, filePath, assignedToUid, assignedToName, docNumber, expiryDate, notes, docType) {
               final docId = DateTime.now().millisecondsSinceEpoch.toString();
               final isPdf = filePath?.toLowerCase().endsWith('.pdf') ?? false;
 
@@ -1131,6 +1291,7 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
                 'assignedToUid': assignedToUid,
                 'assignedToName': assignedToName,
                 'notes': notes,
+                'docType': docType,
               };
 
               ref.read(documentsProvider.notifier).addDocument(
@@ -1164,6 +1325,7 @@ class _AddDocumentForm extends ConsumerStatefulWidget {
     String? docNumber,
     String? expiryDate,
     String? notes,
+    String docType,
   ) onSave;
 
   const _AddDocumentForm({required this.onSave, this.initialDoc});
@@ -1184,6 +1346,7 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
   bool _hasExpiryDate = false;
   String? _expiryDate;
   String _notes = '';
+  String _selectedDocType = 'Card';
 
   final List<String> _categories = ['Identity', 'Finance', 'Travel', 'Education', 'Health', 'Other'];
 
@@ -1205,6 +1368,7 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
       _expiryDate = doc['expiry'] == 'N/A' ? null : doc['expiry'];
       _hasExpiryDate = _expiryDate != null && _expiryDate!.isNotEmpty;
       _notes = doc['notes'] ?? '';
+      _selectedDocType = doc['docType'] ?? 'Card';
     }
   }
 
@@ -1287,6 +1451,27 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
               ),
             ),
             onSaved: (value) => _docNumber = value ?? '',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          DropdownButtonFormField<String>(
+            initialValue: _selectedDocType,
+            decoration: InputDecoration(
+              labelText: "Locker Type",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            items: ['Card', 'Document', 'Image'].map((type) {
+              return DropdownMenuItem(
+                value: type,
+                child: Text(type),
+              );
+            }).toList(),
+            onChanged: (val) {
+              if (val != null) {
+                setState(() => _selectedDocType = val);
+              }
+            },
           ),
           const SizedBox(height: AppSpacing.md),
           DropdownButtonFormField<String>(
@@ -1479,7 +1664,7 @@ class _AddDocumentFormState extends ConsumerState<_AddDocumentForm> {
               if (_formKey.currentState?.validate() ?? false) {
                 _formKey.currentState?.save();
                 final categoryToSave = _selectedCategory == 'Other' ? (_customCategory.isNotEmpty ? _customCategory : 'Other') : _selectedCategory;
-                widget.onSave(_title, categoryToSave, _filePath, _selectedMemberId, _selectedMemberName, _docNumber, _expiryDate, _notes);
+                widget.onSave(_title, categoryToSave, _filePath, _selectedMemberId, _selectedMemberName, _docNumber, _expiryDate, _notes, _selectedDocType);
                 Navigator.pop(context);
               }
             },

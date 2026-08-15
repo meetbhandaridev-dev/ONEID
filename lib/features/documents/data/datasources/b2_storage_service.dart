@@ -50,13 +50,12 @@ class B2StorageService {
   }
 
   /// Generates a secure, temporary (presigned) download URL for the private document
-  Future<String> getSecureDownloadUrl(String objectName) async {
+  Future<String> getSecureDownloadUrl(String objectName, {int expires = 3600}) async {
     try {
-      // Temporary URL valid for 1 hour (3600 seconds)
       final url = await _minio.presignedGetObject(
         _bucketName,
         objectName,
-        expires: 3600,
+        expires: expires,
       );
       return url;
     } catch (e) {

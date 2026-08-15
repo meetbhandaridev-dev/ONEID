@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+// ignore: unused_import
 import 'package:flutter_windowmanager_plus/flutter_windowmanager_plus.dart';
 import 'package:oneid/core/services/notification_service.dart';
 import 'app/app.dart';
@@ -14,8 +16,9 @@ void main() async {
 
   // Secure window from screenshots/screen recordings on Android
   try {
-    if (Platform.isAndroid) {
-      await FlutterWindowManagerPlus.addFlags(FlutterWindowManagerPlus.FLAG_SECURE);
+    if (!kIsWeb && Platform.isAndroid) {
+      // Temporarily disabled for PPT presentation screenshots
+      // await FlutterWindowManagerPlus.addFlags(FlutterWindowManagerPlus.FLAG_SECURE);
     }
   } catch (e) {
     debugPrint("Failed to set FLAG_SECURE: $e");
@@ -23,7 +26,7 @@ void main() async {
 
   // Anti-tampering and Root checks
   bool isSecured = true;
-  if (Platform.isAndroid) {
+  if (!kIsWeb && Platform.isAndroid) {
     const channel = MethodChannel('com.oneid.app/security');
     try {
       final isRooted = await channel.invokeMethod<bool>('isRooted') ?? false;

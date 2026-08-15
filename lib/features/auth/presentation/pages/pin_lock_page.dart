@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:oneid/app/router/route_names.dart';
 import 'package:oneid/app/theme/app_colors.dart';
@@ -6,15 +7,16 @@ import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:oneid/core/services/biometric_service.dart';
 import 'package:oneid/core/utils/responsive_helper.dart';
+import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 
-class PinLockPage extends StatefulWidget {
+class PinLockPage extends ConsumerStatefulWidget {
   const PinLockPage({super.key});
 
   @override
-  State<PinLockPage> createState() => _PinLockPageState();
+  ConsumerState<PinLockPage> createState() => _PinLockPageState();
 }
 
-class _PinLockPageState extends State<PinLockPage> {
+class _PinLockPageState extends ConsumerState<PinLockPage> {
   String _pin = '';
   String? _errorMessage;
   String? _savedPin;
@@ -70,6 +72,38 @@ class _PinLockPageState extends State<PinLockPage> {
         _errorMessage = "Incorrect PIN. Please try again.";
         _pin = '';
       });
+    }
+  }
+
+  void _onForgotPin() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Reset Security PIN?"),
+        content: const Text("To reset your security PIN, you will need to re-verify your device's active physical SIM card. Are you sure you want to proceed?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Cancel"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text("Reset & Re-verify"),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('security_pin');
+      
+      await ref.read(authProvider.notifier).logout();
+
+      if (mounted) {
+        context.go(RouteNames.login);
+      }
     }
   }
 
@@ -150,6 +184,24 @@ class _PinLockPageState extends State<PinLockPage> {
                     fontSize: 13,
                   ),
                 ),
+
+              const SizedBox(height: AppSpacing.md),
+
+              // Forgot PIN Button
+              GestureDetector(
+                onTap: _onForgotPin,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8.0),
+                  child: Text(
+                    "Forgot PIN?",
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
 
               const Spacer(flex: 2),
 

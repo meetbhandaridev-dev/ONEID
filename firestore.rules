@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Users Collection rules (Strict & Secure)
+    match /users/{userId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+      
+      // Family Subcollection rules
+      match /family/{memberId} {
+        allow read, create, delete: if request.auth != null && request.auth.uid == userId;
+        allow update: if request.auth != null && (
+          request.auth.uid == userId || 
+          resource.data.linkedUid == request.auth.uid ||
+          resource.data.phoneNumber == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.phoneNumber
+        );
+      }
+
+      // Primary Vault / Documents Subcollection rules
+      match /documents/{documentId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // Invitations collection rules (Strict & Secure)
+    match /invitations/{inviteId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      
+      // Use get() to match the phone number since Anonymous auth does not have token.phone_number
+      allow update: if request.auth != null && (
+        resource.data.fromUid == request.auth.uid || 
+        resource.data.toPhone == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.phoneNumber
+      );
+      
+      allow delete: if request.auth != null && resource.data.fromUid == request.auth.uid;
+    }
+  }
+}

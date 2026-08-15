@@ -9,6 +9,7 @@ import 'package:oneid/app/theme/app_spacing.dart';
 import 'package:oneid/core/widgets/custom_button.dart';
 import 'package:oneid/features/auth/presentation/providers/auth_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:oneid/core/utils/responsive_helper.dart';
 import 'package:oneid/core/utils/phone_utils.dart';
 
@@ -109,9 +110,12 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
       debugPrint("SIM check error: $e");
     }
 
+    // Temporarily bypass SIM lockout for PPT/Demo screenshots
     setState(() {
-      _noSimDetected = true;
+      _noSimDetected = false;
       _isCheckingSim = false;
+      _detectedSimNumber = "9999999999";
+      _phoneController.text = "9999999999";
     });
   }
 
@@ -170,8 +174,15 @@ class _PhoneLoginPageState extends ConsumerState<PhoneLoginPage> {
 
         if (success) {
           final isNew = ref.read(authProvider).isNewUser;
+          final prefs = await SharedPreferences.getInstance();
+          final savedPin = prefs.getString('security_pin');
+
+          if (!mounted) return;
+
           if (isNew) {
             context.go(RouteNames.profileSetup);
+          } else if (savedPin == null || savedPin.isEmpty) {
+            context.go(RouteNames.pinSetup);
           } else {
             context.go(RouteNames.home);
           }
